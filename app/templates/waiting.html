@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Waiting on{% endblock %}
+{% block content %}
+<h1 class="page-title">Waiting on Others</h1>
+<p class="page-sub">Anything parked with someone else. Rows highlighted when the chase date has arrived.</p>
+
+<section class="block">
+  <h2>Add</h2>
+  <form method="post" action="/api/waiting" class="form-row">
+    <div class="field grow"><label>Task</label>
+      <select name="task_id" required>
+        {% for t in tasks %}<option value="{{ t.id }}">{{ t.id }}{% if t.title %} — {{ t.title }}{% endif %}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><label>Waiting on</label>
+      <select name="person_id" required>
+        {% for p in people %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><label>Asked</label><input name="asked_date" type="date" /></div>
+    <div class="field"><label>Chase by</label><input name="chase_date" type="date" /></div>
+    <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Add</button></div>
+  </form>
+</section>
+
+<section class="block">
+  <h2>Open items</h2>
+  {% if rows %}
+  <table>
+    <thead><tr><th>Task ID</th><th>Task</th><th>Waiting on</th><th>Asked</th><th>Chase by</th><th></th></tr></thead>
+    <tbody>
+      {% for w in rows %}
+      <tr class="{{ 'chase-now' if w.chase_date and w.chase_date <= today }}">
+        <td><strong class="mono">{{ w.task_id }}</strong></td>
+        <td>{{ w.task_title or '(no title)' }}</td>
+        <td>{{ w.person_name }}</td>
+        <td>{{ w.asked_date or '—' }}</td>
+        <td>{{ w.chase_date or '—' }}</td>
+        <td>
+          <form method="post" action="/api/waiting/{{ w.id }}/resolve">
+            <button type="submit">Resolved</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="helper">Nothing waiting on anyone. Add an item above when you hand something off.</p>
+  {% endif %}
+</section>
+{% endblock %}
