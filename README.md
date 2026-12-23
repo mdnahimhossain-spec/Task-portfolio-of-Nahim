@@ -61,6 +61,19 @@ copy data\tasks.db backups\tasks-YYYY-MM-DD.db
 (A `backups\` folder is created the first time you run that command — create it
 first with `mkdir backups`.)
 
+## Deployed version (Vercel)
+
+The boss-facing copy is deployed at **https://task-portfolio-of-nahim.vercel.app**
+(repo: `mdnahimhossain-spec/Task-portfolio-of-Nahim`, auto-deploys on every push to `main`).
+
+- In Vercel → Project Settings → Build and Deployment, the **Framework Preset must stay "Other"**.
+  If it is set to "FastAPI", Vercel replaces the entrypoint with its own preset and the site breaks.
+- `api/index.py` normalizes the `/api/index` path Vercel rewrites to.
+- The live site stores data in a temporary database (`/tmp`), so it resets when the
+  serverless instance recycles. Treat it as a **view** for your boss — do real work
+  in the local app, then push changes.
+- Deployment Protection is off, so anyone with the link can view it.
+
 ## What changed vs. the spec
 
 Nothing. The app follows `SKILL.md` exactly. Two notes for later (version 2 ideas,
