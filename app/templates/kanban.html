@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ sbu.code }} board{% endblock %}
+{% block content %}
+<h1 class="page-title">{{ sbu.code }} — {{ sbu.company_name or 'New SBU' }}</h1>
+<p class="page-sub">Drag cards between columns, or use the status dropdown on each card. Changes save instantly.</p>
+
+<details class="add-task">
+  <summary>Add task</summary>
+  <form method="post" action="/api/tasks" class="form-row">
+    <input type="hidden" name="sbu_code" value="{{ sbu.code }}" />
+    <div class="field grow"><label for="title">Title</label><input id="title" name="title" required /></div>
+    <div class="field"><label for="project">Project</label>
+      <select id="project" name="project_code" required>
+        {% for p in projects %}<option value="{{ p.code }}">{{ p.code }}{% if p.name %} — {{ p.name }}{% endif %}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><label for="owner">Owner</label>
+      <select id="owner" name="owner_person_id">
+        <option value="">—</option>
+        {% for p in people %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><label for="due">Due date</label><input id="due" name="due_date" type="date" /></div>
+    <div class="field"><label for="desc">Description</label><input id="desc" name="description" /></div>
+    <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Add task</button></div>
+  </form>
+</details>
+
+<form method="get" class="filters">
+  <label>Project
+    <select name="project" class="auto-submit">
+      <option value="">All</option>
+      {% for p in projects %}<option value="{{ p.code }}" {{ 'selected' if proj_f == p.code }}>{{ p.code }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Owner
+    <select name="owner" class="auto-submit">
+      <option value="">All</option>
+      {% for p in people %}<option value="{{ p.id }}" {{ 'selected' if own_f == p.id|string }}>{{ p.name }}</option>{% endfor %}
+    </select>
+  </label>
+  {% if proj_f or own_f %}<a href="/sbu/{{ sbu.code }}" class="helper">Clear filters</a>{% endif %}
+</form>
+
+<div class="board">
+  {% for s in STATUSES %}
+  <section class="column" data-status="{{ s }}">
+    <header class="column-head col-{{ SLUGS[s] }}">
+      <span class="col-name">{{ s }}</span>
+      <span class="col-count">{{ columns[s]|length }}</span>
+    </header>
+    <div class="col-body">
+      {% if columns[s] %}
+        {% for t in columns[s] %}
+        <article class="card" draggable="true" data-id="{{ t.id }}" data-status="{{ t.status }}">
+          <div class="card-top">
+            <span class="card-id">{{ t.id }}</span>
+            <div class="card-actions">
+              <select class="card-status" data-id="{{ t.id }}" aria-label="Change status of {{ t.id }}">
+                {% for st in STATUSES %}
+                <option value="{{ st }}" {{ 'selected' if t.status == st }}>{{ st }}</option>
+                {% endfor %}
+              </select>
+              <button class="card-delete" data-id="{{ t.id }}" title="Delete {{ t.id }}" aria-label="Delete {{ t.id }}">×</button>
+            </div>
+          </div>
+          <div class="card-title">{{ t.title or '(no title)' }}</div>
+          <div class="card-meta">
+            <span>{{ owners.get(t.owner_person_id, '') }}</span>
+            <span class="{{ 'due-overdue' if t.due_date and t.due_date < today and t.status != 'Completed' }}">{{ t.due_date or 'No due date' }}</span>
+          </div>
+        </article>
+        {% endfor %}
+      {% else %}
+      <p class="helper">No tasks. Drag one here, or add a task.</p>
+      {% endif %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}
