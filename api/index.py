@@ -1,10 +1,26 @@
-from fastapi import FastAPI
-
 from app.main import app as inner
 
-# Vercel rewrites every request to /api/index, so the inner app (whose routes
-# live at "/", "/sbu/...", "/static/...") must be mounted under that prefix.
-# Locally (uvicorn app.main:app) nothing changes: the inner app runs at root.
-outer = FastAPI(title="Task portfolio of Nahim")
-outer.mount("/api/index", inner)
-app = outer
+
+class NormalizePath:
+    """Vercel rewrites every request to /api/index, so the function receives
+    paths like /api/index or /api/index/sbu/AAIL. This middleware strips that
+    prefix before the inner app (whose routes live at '/', '/sbu/...', ...) sees
+    the request. Locally (uvicorn app.main:app) this file is never used, so the
+    inner app keeps working at root as before."""
+
+    PREFIX = "/api/index"
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") == "http":
+            path = scope.get("path", "")
+            if path == self.PREFIX:
+                scope = {**scope, "path": "/"}
+            elif path.startswith(self.PREFIX + "/"):
+                scope = {**scope, "path": path[len(self.PREFIX):] or "/"}
+        await self.app(scope, receive, send)
+
+
+app = NormalizePath(inner)
