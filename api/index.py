@@ -1,19 +1,26 @@
-from fastapi import FastAPI, Request
-
 from app.main import app as inner
 
-app = FastAPI(title="Task portfolio of Nahim")
+
+class NormalizePath:
+    """Vercel routes requests to this function through the /api/index rewrite,
+    so the ASGI app may receive paths like /api/index or /api/index/sbu/AAIL.
+    Strip the prefix before the inner app (whose routes live at '/', '/sbu/...',
+    '/static/...') sees the request. Locally (uvicorn app.main:app) this file is
+    never used, so the inner app keeps working at root unchanged."""
+
+    PREFIX = "/api/index"
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") == "http":
+            path = scope.get("path", "")
+            if path == self.PREFIX:
+                scope = {**scope, "path": "/"}
+            elif path.startswith(self.PREFIX + "/"):
+                scope = {**scope, "path": path[len(self.PREFIX):] or "/"}
+        await self.app(scope, receive, send)
 
 
-@app.get("/{full_path:path}")
-async def reveal(full_path: str, request: Request):
-    # Temporary diagnostic: reveal the exact path Vercel sends the function.
-    return {
-        "scope_path": request.scope.get("path"),
-        "root_path": request.scope.get("root_path"),
-        "full_path": full_path,
-        "url": str(request.url),
-    }
-
-
-app.mount("/api/index", inner)
+app = NormalizePath(inner)
