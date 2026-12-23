@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Archive{% endblock %}
+{% block content %}
+<h1 class="page-title">Archive</h1>
+<p class="page-sub">Tasks archived after a weekly review, grouped by completion month. Read-only.</p>
+
+<section class="block">
+  <form method="get" class="filters">
+    <label>Search by task ID
+      <input type="search" name="q" value="{{ q }}" placeholder="e.g. AAIL-DEC-01" />
+    </label>
+    <button type="submit">Search</button>
+    {% if q %}<a href="/archive" class="helper">Clear</a>{% endif %}
+  </form>
+</section>
+
+{% for month, rows in groups.items() %}
+<section class="block">
+  <h2>{{ month_label(month) }}</h2>
+  <table>
+    <thead><tr><th>Task ID</th><th>Title</th><th>Project</th><th>Owner</th><th>Completed</th></tr></thead>
+    <tbody>
+      {% for t in rows %}
+      <tr>
+        <td><strong class="mono">{{ t.id }}</strong></td>
+        <td>{{ t.title or '(no title)' }}</td>
+        <td class="mono">{{ t.project_code }}</td>
+        <td>{{ owners.get(t.owner_person_id, '—') }}</td>
+        <td class="helper">{{ (t.completed_at or '')[:10] }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endfor %}
+
+{% if not groups %}
+<p class="helper">Nothing archived yet. Completed tasks move here when you finish a weekly review.</p>
+{% endif %}
+{% endblock %}
