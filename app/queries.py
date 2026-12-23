@@ -23,7 +23,12 @@ def dashboard_data(conn, today):
         bucket[t["status"]] = bucket.get(t["status"], 0) + 1
 
     due_week, escalations, seen = [], [], set()
+    totals = {}
+    overdue = 0
     for t in rows:
+        totals[t["status"]] = totals.get(t["status"], 0) + 1
+        if is_overdue(t, today):
+            overdue += 1
         if t["status"] != "Completed" and t.get("due_date"):
             try:
                 d = date.fromisoformat(t["due_date"])
@@ -38,7 +43,8 @@ def dashboard_data(conn, today):
 
     due_week.sort(key=lambda t: (t["due_date"] or "9999-99-99", t["id"]))
     escalations.sort(key=lambda t: (t["due_date"] or "9999-99-99", t["id"]))
-    return {"counts": counts, "due_week": due_week, "escalations": escalations}
+    return {"counts": counts, "due_week": due_week, "escalations": escalations,
+            "totals": totals, "overdue": overdue, "total": len(rows)}
 
 
 def group_by_month(rows):
