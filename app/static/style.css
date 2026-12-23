@@ -30,6 +30,7 @@ body {
   line-height: 1.45;
   background: var(--bg);
   color: var(--text);
+  -webkit-text-size-adjust: 100%;
 }
 
 a { color: var(--text); text-decoration: underline; }
@@ -222,12 +223,78 @@ details form { margin-top: 8px; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 768px) {
-  .layout { grid-template-columns: 1fr; }
-  .sidebar { border-right: none; border-bottom: 1px solid var(--border); padding: 16px; }
-  .sidebar nav { flex-direction: row; flex-wrap: wrap; gap: 4px; align-items: center; }
-  .sidebar nav a { padding: 6px 10px; }
-  .nav-label { margin: 0 8px 0 4px; }
+  .layout { display: block; }
+
+  /* sidebar becomes a sticky, horizontally scrollable top nav */
+  .sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    padding: 8px 12px;
+  }
+  .logo { font-size: 15px; margin-bottom: 6px; }
+  .sidebar nav {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px;
+    padding-bottom: 2px;
+  }
+  .sidebar nav a {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 8px 12px;
+    font-size: 14px;
+  }
+  .nav-label { display: none; }
+
   .main { padding: 16px; }
-  .grid-3 { grid-template-columns: 1fr; }
+  .page-title { font-size: 22px; }
+  .page-sub { margin-bottom: 16px; }
+
+  /* dashboard blocks stack */
+  .grid-3 { grid-template-columns: 1fr; gap: 12px; }
+
+  /* tables scroll horizontally instead of squeezing */
+  .block table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+  /* forms: one field per row, touch-friendly sizes */
   .form-row .field { min-width: 100%; }
+  .filters { flex-direction: column; align-items: stretch; }
+  .filters label { width: 100%; }
+  .filters select, .filters input { width: 100%; }
+
+  /* prevent iOS auto-zoom on inputs */
+  input, select, textarea { font-size: 16px; }
+
+  /* comfortable touch targets (>=44px) */
+  button, .sidebar nav a { min-height: 44px; }
+  .card-status { min-height: 36px; }
+  .card-delete { min-height: 36px; min-width: 36px; }
+
+  /* kanban: full-width swipeable columns with snap */
+  .board {
+    scroll-snap-type: x mandatory;
+    padding-bottom: 24px;
+  }
+  .column {
+    flex: 0 0 85vw;
+    min-width: 260px;
+    max-height: none;
+    scroll-snap-align: start;
+  }
+  .col-body { max-height: none; }
+
+  .flash { margin-bottom: 12px; }
+  .review-form textarea { font-size: 16px; }
 }
+
+@media (max-width: 380px) {
+  .page-title { font-size: 20px; }
+  .block { padding: 12px; }
+  .column { flex-basis: 92vw; }
+}
+
