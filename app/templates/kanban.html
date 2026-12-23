@@ -14,7 +14,7 @@
         {% for p in projects %}<option value="{{ p.code }}">{{ p.name or p.code }}</option>{% endfor %}
       </select>
     </div>
-    <div class="field"><label for="owner">Owner</label>
+    <div class="field"><label for="owner">Task assigned person</label>
       <select id="owner" name="owner_person_id">
         <option value="">—</option>
         {% for p in people %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
@@ -33,7 +33,7 @@
       {% for p in projects %}<option value="{{ p.code }}" {{ 'selected' if proj_f == p.code }}>{{ p.name or p.code }}</option>{% endfor %}
     </select>
   </label>
-  <label>Owner
+  <label>Task assigned person
     <select name="owner" class="auto-submit">
       <option value="">All</option>
       {% for p in people %}<option value="{{ p.id }}" {{ 'selected' if own_f == p.id|string }}>{{ p.name }}</option>{% endfor %}
