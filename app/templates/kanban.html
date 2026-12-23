@@ -15,10 +15,10 @@
       </select>
     </div>
     <div class="field"><label for="owner">Task assigned person</label>
-      <select id="owner" name="owner_person_id">
-        <option value="">—</option>
-        {% for p in people %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
-      </select>
+      <input id="owner" name="owner_name" list="people-list" placeholder="Type a name" autocomplete="off" />
+      <datalist id="people-list">
+        {% for p in people %}<option value="{{ p.name }}"></option>{% endfor %}
+      </datalist>
     </div>
     <div class="field"><label for="due">Due date</label><input id="due" name="due_date" type="date" /></div>
     <div class="field"><label for="desc">Description</label><input id="desc" name="description" /></div>
