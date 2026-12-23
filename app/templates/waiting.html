@@ -7,15 +7,29 @@
 <section class="block">
   <h2>Add</h2>
   <form method="post" action="/api/waiting" class="form-row">
-    <div class="field grow"><label>Task</label>
-      <select name="task_id" required>
-        {% for t in tasks %}<option value="{{ t.id }}">{{ t.id }}{% if t.title %} — {{ t.title }}{% endif %}</option>{% endfor %}
-      </select>
+    <div class="field grow">
+      <label>Task</label>
+      <input name="task_text" list="task-list" placeholder="Type a task ID or a new task title" required />
+      <datalist id="task-list">
+        {% for t in tasks %}<option value="{{ t.id }}">{{ t.id }} — {{ t.title }}</option>{% endfor %}
+      </datalist>
+      <span class="helper">Type an existing task ID (suggestions appear as you type), or write a new task title — it will be created as a Pending task.</span>
     </div>
-    <div class="field"><label>Waiting on</label>
-      <select name="person_id" required>
-        {% for p in people %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+    <div class="field">
+      <label>Project (for new tasks)</label>
+      <select name="project_key">
+        <option value="">—</option>
+        {% for p in projects %}<option value="{{ p.sbu_code }}|{{ p.code }}">{{ p.code }} — {{ p.name or p.code }}</option>{% endfor %}
       </select>
+      <span class="helper">Pick a project only when you are creating a new task.</span>
+    </div>
+    <div class="field grow">
+      <label>Waiting on</label>
+      <input name="person_name" list="person-list" placeholder="Type the person's name" required />
+      <datalist id="person-list">
+        {% for p in people %}<option value="{{ p.name }}"></option>{% endfor %}
+      </datalist>
+      <span class="helper">The person you are waiting for. If the name is new, it is added to the People Registry automatically.</span>
     </div>
     <div class="field"><label>Asked</label><input name="asked_date" type="date" /></div>
     <div class="field"><label>Chase by</label><input name="chase_date" type="date" /></div>
