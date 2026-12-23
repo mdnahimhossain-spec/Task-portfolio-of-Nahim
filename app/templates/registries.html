@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}Registries{% endblock %}
+{% block content %}
+<h1 class="page-title">Registries</h1>
+<p class="page-sub">The source of truth. Add a new SBU here and its board appears automatically — no code changes.</p>
+
+<section class="block">
+  <h2>SBUs</h2>
+  <table>
+    <thead><tr><th>Code</th><th>Company name</th><th>Lead</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+      {% for s in sbus %}
+      <tr>
+        <td><strong class="mono">{{ s.code }}</strong></td>
+        <td>{{ s.company_name or '—' }}</td>
+        <td>{{ s.lead_name or '—' }}</td>
+        <td>{{ s.status }}</td>
+        <td>
+          <details>
+            <summary>Edit</summary>
+            <form method="post" action="/api/sbu/{{ s.code }}/edit" class="form-row">
+              <div class="field grow"><label>Company name</label><input name="company_name" value="{{ s.company_name }}" /></div>
+              <div class="field"><label>Lead person</label>
+                <select name="lead_person_id">
+                  <option value="">—</option>
+                  {% for p in people %}<option value="{{ p.id }}" {{ 'selected' if s.lead_person_id == p.id }}>{{ p.name }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="field"><label>Status</label>
+                <select name="status">
+                  <option {{ 'selected' if s.status == 'Active' }}>Active</option>
+                  <option {{ 'selected' if s.status == 'Archived' }}>Archived</option>
+                </select>
+              </div>
+              <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Save</button></div>
+            </form>
+          </details>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" action="/api/sbu" class="form-row add-form">
+    <div class="field"><label>New SBU code (e.g. AMOT)</label><input name="code" required pattern="[A-Za-z0-9]+" title="Letters and numbers only" /></div>
+    <div class="field grow"><label>Company name</label><input name="company_name" /></div>
+    <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Add SBU</button></div>
+  </form>
+</section>
+
+<section class="block">
+  <h2>Projects</h2>
+  <table>
+    <thead><tr><th>SBU</th><th>Code</th><th>Name</th><th>Owner</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+      {% for p in projects %}
+      <tr>
+        <td class="mono">{{ p.sbu_code }}</td>
+        <td><strong class="mono">{{ p.code }}</strong></td>
+        <td>{{ p.name or '—' }}</td>
+        <td>{{ p.owner_name or '—' }}</td>
+        <td>{{ p.status }}</td>
+        <td>
+          <details>
+            <summary>Edit</summary>
+            <form method="post" action="/api/project/{{ p.sbu_code }}/{{ p.code }}/edit" class="form-row">
+              <div class="field grow"><label>Name</label><input name="name" value="{{ p.name }}" /></div>
+              <div class="field"><label>Owner</label>
+                <select name="owner_person_id">
+                  <option value="">—</option>
+                  {% for person in people %}<option value="{{ person.id }}" {{ 'selected' if p.owner_person_id == person.id }}>{{ person.name }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="field"><label>Status</label>
+                <select name="status">
+                  <option {{ 'selected' if p.status == 'Active' }}>Active</option>
+                  <option {{ 'selected' if p.status == 'Archived' }}>Archived</option>
+                </select>
+              </div>
+              <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Save</button></div>
+            </form>
+          </details>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" action="/api/project" class="form-row add-form">
+    <div class="field"><label>SBU</label>
+      <select name="sbu_code" required>
+        {% for s in sbus %}<option value="{{ s.code }}">{{ s.code }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><label>New project code (e.g. SOC)</label><input name="code" required pattern="[A-Za-z0-9]+" title="Letters and numbers only" /></div>
+    <div class="field grow"><label>Name</label><input name="name" /></div>
+    <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Add project</button></div>
+  </form>
+</section>
+
+<section class="block">
+  <h2>People</h2>
+  <table>
+    <thead><tr><th>Name</th><th>Role</th><th>SBU</th><th>Contact</th><th></th></tr></thead>
+    <tbody>
+      {% for p in people %}
+      <tr>
+        <td><strong>{{ p.name }}</strong></td>
+        <td>{{ p.role or '—' }}</td>
+        <td class="mono">{{ p.sbu_code or '—' }}</td>
+        <td>{{ p.contact or '—' }}</td>
+        <td>
+          <details>
+            <summary>Edit</summary>
+            <form method="post" action="/api/person/{{ p.id }}/edit" class="form-row">
+              <div class="field"><label>Name</label><input name="name" value="{{ p.name }}" required /></div>
+              <div class="field"><label>Role</label><input name="role" value="{{ p.role }}" /></div>
+              <div class="field"><label>SBU</label>
+                <select name="sbu_code">
+                  <option value="">—</option>
+                  {% for s in sbus %}<option value="{{ s.code }}" {{ 'selected' if p.sbu_code == s.code }}>{{ s.code }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="field grow"><label>Contact</label><input name="contact" value="{{ p.contact }}" /></div>
+              <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Save</button></div>
+            </form>
+          </details>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" action="/api/person" class="form-row add-form">
+    <div class="field grow"><label>Name</label><input name="name" required /></div>
+    <div class="field"><label>Role</label><input name="role" /></div>
+    <div class="field"><label>SBU</label>
+      <select name="sbu_code">
+        <option value="">—</option>
+        {% for s in sbus %}<option value="{{ s.code }}">{{ s.code }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><label>Contact</label><input name="contact" /></div>
+    <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Add person</button></div>
+  </form>
+</section>
+
+<section class="block">
+  <h2>Task ID Log <span class="helper">(read-only — the app assigns IDs from here)</span></h2>
+  <table>
+    <thead><tr><th>SBU</th><th>Project</th><th>Next free number</th><th>Next ID</th></tr></thead>
+    <tbody>
+      {% for c in counters %}
+      <tr>
+        <td class="mono">{{ c.sbu_code }}</td>
+        <td class="mono">{{ c.project_code }}</td>
+        <td>{{ c.next_number }}</td>
+        <td><strong class="mono">{{ c.sbu_code }}-{{ c.project_code }}-{{ '%02d'|format(c.next_number) }}</strong></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}
