@@ -353,27 +353,58 @@ def create_app(db_path=None):
             "SELECT id, title FROM task WHERE archived_at IS NULL ORDER BY id").fetchall()]
         people = [dict(r) for r in conn.execute(
             "SELECT * FROM person ORDER BY name").fetchall()]
+        projects = [dict(r) for r in conn.execute(
+            "SELECT * FROM project WHERE status = 'Active' ORDER BY sbu_code, code").fetchall()]
         conn.close()
         return render(request, "waiting.html", {
-            "rows": rows, "tasks": tasks, "people": people, "today": today().isoformat(),
+            "rows": rows, "tasks": tasks, "people": people, "projects": projects,
+            "today": today().isoformat(),
         }, "waiting")
 
     @app.post("/api/waiting")
-    def add_waiting(task_id: str = Form(...), person_id: int = Form(...),
-                    asked_date: str = Form(""), chase_date: str = Form("")):
+    def add_waiting(task_text: str = Form(...), project_key: str = Form(""),
+                    person_name: str = Form(...), asked_date: str = Form(""),
+                    chase_date: str = Form("")):
         conn = connect(app.state.db_path)
-        if conn.execute("SELECT id FROM task WHERE id = ?", (task_id,)).fetchone() is None:
+        task_text = task_text.strip()
+        row = conn.execute(
+            "SELECT id FROM task WHERE id = ?", (task_text,)).fetchone()
+        if row is None:
+            if not project_key or "|" not in project_key:
+                conn.close()
+                return redirect_with("/waiting",
+                                     "That task ID doesn't exist yet — pick a project below to create it as a new Pending task.")
+            sbu_code, project_code = project_key.split("|", 1)
+            proj = conn.execute(
+                "SELECT * FROM project WHERE sbu_code = ? AND code = ?",
+                (sbu_code, project_code)).fetchone()
+            if proj is None:
+                conn.close()
+                return redirect_with("/waiting", "Project not found — add it in Registries first.")
+            task_id = create_task(conn, sbu_code, project_code, task_text)
+        else:
+            task_id = task_text
+        name = person_name.strip()
+        if not name:
             conn.close()
-            return redirect_with("/waiting", "Unknown task ID.")
-        if conn.execute("SELECT id FROM person WHERE id = ?", (person_id,)).fetchone() is None:
-            conn.close()
-            return redirect_with("/waiting", "Unknown person — add them in Registries first.")
+            return redirect_with("/waiting", "Write the name of the person you are waiting on.")
+        person = conn.execute(
+            "SELECT id FROM person WHERE lower(name) = lower(?)", (name,)).fetchone()
+        if person:
+            person_id = person["id"]
+        else:
+            with conn:
+                cur = conn.execute("INSERT INTO person (name) VALUES (?)", (name,))
+            person_id = cur.lastrowid
         with conn:
             conn.execute(
-                "INSERT INTO waiting_on (task_id, person_id, asked_date, chase_date) VALUES (?, ?, ?, ?)",
+                "INSERT INTO waiting_on (task_id, person_id, asked_date, chase_date) "
+                "VALUES (?, ?, ?, ?)",
                 (task_id, person_id, asked_date or None, chase_date or None))
         conn.close()
-        return redirect_with("/waiting", f"Now waiting on {task_id} — chase by {chase_date or '—'}.")
+        return redirect_with(
+            "/waiting",
+            f"Now waiting on {name} for {task_id} — chase by {chase_date or '—'}.")
 
     @app.post("/api/waiting/{waiting_id}/resolve")
     def resolve_waiting(waiting_id: int):
