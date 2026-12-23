@@ -1,2 +1,72 @@
-# Task-portfolio-of-Nahim
-Multi-SBU task manager — FastAPI + SQLite. Task portfolio of Md. Nahim Hossain (Akij Automobile Industries Ltd.).
+# AKIJ Task Manager
+
+A multi-SBU task manager built from the Miro architecture spec (`SKILL.md`).
+Local, single-user, no login — one board per SBU, a master dashboard, waiting-on,
+ideas, weekly review and archive, with the `SBU-PROJECT-NN` ID system.
+
+## Setup (one time)
+
+1. Install Python 3.11+ (you have 3.12).
+2. Install the packages:
+
+   ```
+   pip install -r requirements.txt
+   ```
+
+## Run
+
+```
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Then open **http://127.0.0.1:8000** in your browser.
+The app binds to `127.0.0.1` (this computer only) in version 1.
+
+## First look (what to check)
+
+- **Dashboard** — counts by SBU, due this week, escalations. Seeded: 30 tasks
+  (Pending 26 · In Progress 1 · In Review 1 · Completed 1 · Blocked 1).
+- **AAIL board** (sidebar) — five columns; drag a card or use the dropdown on it.
+- **Registries** — add an SBU (e.g. `AMOT`) and its board appears in the sidebar
+  automatically. The Task ID Log shows the next free number per project.
+- **Waiting on / Ideas / Weekly review / Archive** — as specced.
+
+## Daily use
+
+- Add tasks with "Add task" on a board — the app assigns the ID (`AAIL-DEC-08`…),
+  you never type one. IDs are never reused.
+- Move cards by drag & drop (or the status dropdown — same thing).
+- Park hand-offs in **Waiting on** with a chase date.
+- On Monday, open **Weekly review**: Done/Slipped come prefilled, edit them,
+  then **Finish review** — completed tasks move to Archive.
+
+## Tests
+
+```
+python -m pytest tests
+```
+
+Covers: ID sequence never reused · seeding twice changes nothing ·
+due-this-week/overdue date boundaries · review archives only Completed ·
+a new SBU gets a board and dashboard counts.
+
+## Backup
+
+Everything lives in one file: `data/tasks.db`. Back it up by copying it:
+
+```
+copy data\tasks.db backups\tasks-YYYY-MM-DD.db
+```
+
+(A `backups\` folder is created the first time you run that command — create it
+first with `mkdir backups`.)
+
+## What changed vs. the spec
+
+Nothing. The app follows `SKILL.md` exactly. Two notes for later (version 2 ideas,
+not built yet):
+
+1. Sharing with your boss over the internet (login + hosting) is out of scope for
+   version 1, which is local-only by design.
+2. The seed leaves task titles empty on purpose — fill them in on the board as you
+   work, or ask to seed your real titles.
