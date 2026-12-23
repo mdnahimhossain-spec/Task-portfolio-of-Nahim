@@ -41,8 +41,8 @@
     </tbody>
   </table>
   <form method="post" action="/api/sbu" class="form-row add-form">
-    <div class="field"><label>New SBU code (e.g. AMOT)</label><input name="code" required pattern="[A-Za-z0-9]+" title="Letters and numbers only" /></div>
-    <div class="field grow"><label>Company name</label><input name="company_name" /></div>
+    <div class="field"><label>New SBU code (e.g. AMOT)</label><input name="code" required pattern="[A-Za-z0-9]+" title="Letters and numbers only" /><span class="helper">Short code, letters and numbers only — used in task IDs like AMOT-XXX-01.</span></div>
+    <div class="field grow"><label>Company name</label><input name="company_name" /><span class="helper">Full name of the business unit.</span></div>
     <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Add SBU</button></div>
   </form>
 </section>
@@ -89,9 +89,10 @@
       <select name="sbu_code" required>
         {% for s in sbus %}<option value="{{ s.code }}">{{ s.code }}</option>{% endfor %}
       </select>
+      <span class="helper">Which SBU owns this project.</span>
     </div>
-    <div class="field"><label>New project code (e.g. SOC)</label><input name="code" required pattern="[A-Za-z0-9]+" title="Letters and numbers only" /></div>
-    <div class="field grow"><label>Name</label><input name="name" /></div>
+    <div class="field"><label>New project code (e.g. SOC)</label><input name="code" required pattern="[A-Za-z0-9]+" title="Letters and numbers only" /><span class="helper">Short code — used in task IDs like AAIL-SOC-01.</span></div>
+    <div class="field grow"><label>Name</label><input name="name" /><span class="helper">Readable name shown in dropdowns, e.g. “Social media”.</span></div>
     <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Add project</button></div>
   </form>
 </section>
@@ -129,15 +130,16 @@
     </tbody>
   </table>
   <form method="post" action="/api/person" class="form-row add-form">
-    <div class="field grow"><label>Name</label><input name="name" required /></div>
-    <div class="field"><label>Role</label><input name="role" /></div>
+    <div class="field grow"><label>Name</label><input name="name" required /><span class="helper">The person's full name — appears in task cards and dropdowns.</span></div>
+    <div class="field"><label>Role</label><input name="role" /><span class="helper">Their role, e.g. “Business Head”.</span></div>
     <div class="field"><label>SBU</label>
       <select name="sbu_code">
         <option value="">—</option>
         {% for s in sbus %}<option value="{{ s.code }}">{{ s.code }}</option>{% endfor %}
       </select>
+      <span class="helper">Which SBU they belong to (optional).</span>
     </div>
-    <div class="field"><label>Contact</label><input name="contact" /></div>
+    <div class="field"><label>Contact</label><input name="contact" /><span class="helper">Phone or email (optional).</span></div>
     <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Add person</button></div>
   </form>
 </section>
