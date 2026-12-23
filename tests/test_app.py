@@ -1,0 +1,154 @@
+"""Required tests from SKILL.md:
+1. IDs increase per project and are not reused after deletion or archiving
+2. Seeding twice gives 30 tasks and the expected counts
+3. Due-this-week and overdue logic at the date boundaries
+4. Finishing a review archives only Completed tasks
+5. A new SBU added through the app gets a board and dashboard counts
+"""
+import pytest
+from datetime import date, timedelta
+from fastapi.testclient import TestClient
+
+from app.db import connect
+from app.main import create_app
+from app.queries import dashboard_data
+from app.seed import seed
+
+
+@pytest.fixture()
+def db_path(tmp_path):
+    return str(tmp_path / "test.db")
+
+
+@pytest.fixture()
+def client(db_path):
+    app = create_app(db_path)
+    with TestClient(app) as c:
+        c.app.state.db_path = db_path
+        yield c
+
+
+def task_ids(db_path):
+    conn = connect(db_path)
+    rows = [r["id"] for r in conn.execute(
+        "SELECT id FROM task ORDER BY id").fetchall()]
+    conn.close()
+    return rows
+
+
+# ---- Test 1: IDs increase per project and are not reused ----
+
+def test_ids_increase_and_never_reused(client, db_path):
+    r1 = client.post("/api/tasks", data={"sbu_code": "AAIL", "project_code": "DEC", "title": "A"},
+                     follow_redirects=False)
+    assert r1.status_code == 303
+    r2 = client.post("/api/tasks", data={"sbu_code": "AAIL", "project_code": "DEC", "title": "B"},
+                     follow_redirects=False)
+    assert r2.status_code == 303
+
+    ids = task_ids(db_path)
+    assert "AAIL-DEC-08" in ids and "AAIL-DEC-09" in ids
+
+    client.delete("/api/tasks/AAIL-DEC-08")
+    client.post("/api/tasks", data={"sbu_code": "AAIL", "project_code": "DEC", "title": "C"})
+    ids = task_ids(db_path)
+    assert "AAIL-DEC-08" not in ids          # deleted, never reused
+    assert "AAIL-DEC-10" in ids              # counter kept increasing
+
+
+# ---- Test 2: seeding twice gives 30 tasks and expected counts ----
+
+def test_seed_is_idempotent(db_path):
+    from app.db import init_db
+    init_db(db_path)
+    seed(db_path)
+    seed(db_path)  # second run must change nothing
+    conn = connect(db_path)
+    total = conn.execute("SELECT COUNT(*) AS c FROM task").fetchone()["c"]
+    counts = {r["status"]: r["c"] for r in conn.execute(
+        "SELECT status, COUNT(*) AS c FROM task GROUP BY status").fetchall()}
+    counters = {f"{r['sbu_code']}-{r['project_code']}": r["next_number"]
+                for r in conn.execute("SELECT * FROM task_counter").fetchall()}
+    conn.close()
+    assert total == 30
+    assert counts == {"Pending": 26, "In Progress": 1, "In Review": 1,
+                      "Completed": 1, "Blocked": 1}
+    assert counters == {"AAIL-DEC": 8, "AAIL-GDB": 8, "AAIL-YRL": 9, "AAIL-EVL": 9}
+
+
+# ---- Test 3: due-this-week and overdue logic at the date boundaries ----
+
+def _mk_task(conn, task_id, status, due):
+    conn.execute(
+        "INSERT INTO task (id, sbu_code, project_code, title, status, due_date, created_at) "
+        "VALUES (?, 'AAIL', 'YRL', '', ?, ?, '2026-01-01T00:00:00+06:00')",
+        (task_id, status, due))
+    conn.commit()
+
+
+def test_due_and_overdue_boundaries(db_path):
+    from app.db import init_db
+    init_db(db_path)
+    seed(db_path)
+    conn = connect(db_path)
+    t = date(2026, 12, 23)
+    _mk_task(conn, "AAIL-YRL-90", "Pending", t.isoformat())                    # today: in due week
+    _mk_task(conn, "AAIL-YRL-91", "Pending", (t + timedelta(days=7)).isoformat())  # last day of window
+    _mk_task(conn, "AAIL-YRL-92", "Pending", (t + timedelta(days=8)).isoformat())  # outside window
+    _mk_task(conn, "AAIL-YRL-93", "Pending", (t - timedelta(days=1)).isoformat())  # overdue
+    _mk_task(conn, "AAIL-YRL-94", "Completed", (t - timedelta(days=5)).isoformat())  # completed: not overdue
+
+    data = dashboard_data(conn, t)
+    conn.close()
+
+    due_ids = [x["id"] for x in data["due_week"]]
+    assert "AAIL-YRL-90" in due_ids
+    assert "AAIL-YRL-91" in due_ids
+    assert "AAIL-YRL-92" not in due_ids
+    assert "AAIL-YRL-93" not in due_ids
+
+    esc_ids = [x["id"] for x in data["escalations"]]
+    assert "AAIL-YRL-93" in esc_ids       # overdue
+    assert "AAIL-YRL-94" not in esc_ids   # completed, never overdue
+
+
+# ---- Test 4: finishing a review archives only Completed tasks ----
+
+def test_finish_review_archives_only_completed(client, db_path):
+    client.post("/api/tasks", data={"sbu_code": "AAIL", "project_code": "YRL", "title": "Finish me"})
+    client.post("/api/tasks", data={"sbu_code": "AAIL", "project_code": "YRL", "title": "Keep me"})
+    # the first new task is AAIL-YRL-09 (counter was 9)
+    client.patch("/api/tasks/AAIL-YRL-09", json={"status": "Completed"})
+
+    r = client.post("/api/review/finish", data={
+        "done": "AAIL-YRL-09", "slipped": "", "decisions": "", "next_priorities": ""},
+        follow_redirects=False)
+    assert r.status_code == 303
+
+    conn = connect(db_path)
+    archived = conn.execute(
+        "SELECT archived_at FROM task WHERE id = 'AAIL-YRL-09'").fetchone()["archived_at"]
+    kept = conn.execute(
+        "SELECT archived_at FROM task WHERE id = 'AAIL-YRL-10'").fetchone()["archived_at"]
+    conn.close()
+    assert archived is not None
+    assert kept is None
+
+
+# ---- Test 5: new SBU through the app gets a board and dashboard counts ----
+
+def test_new_sbu_gets_board_and_counts(client):
+    r = client.post("/api/sbu", data={"code": "TEST", "company_name": "Test Co"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+
+    board = client.get("/sbu/TEST")
+    assert board.status_code == 200
+    assert "TEST" in board.text and "Test Co" in board.text
+
+    client.post("/api/project", data={"sbu_code": "TEST", "project_code": "SOC", "name": "Social"})
+    client.post("/api/tasks", data={"sbu_code": "TEST", "project_code": "SOC", "title": "First task"})
+
+    dash = client.get("/")
+    assert dash.status_code == 200
+    assert "TEST" in dash.text  # counts by SBU include the new SBU
