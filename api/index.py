@@ -16,10 +16,12 @@ class NormalizePath:
     async def __call__(self, scope, receive, send):
         if scope.get("type") == "http":
             path = scope.get("path", "")
+            print("[DEBUG] received path:", path, flush=True)
             if path == self.PREFIX:
                 scope = {**scope, "path": "/"}
             elif path.startswith(self.PREFIX + "/"):
                 scope = {**scope, "path": path[len(self.PREFIX):] or "/"}
+            print("[DEBUG] normalized to:", scope.get("path"), flush=True)
         await self.app(scope, receive, send)
 
 
