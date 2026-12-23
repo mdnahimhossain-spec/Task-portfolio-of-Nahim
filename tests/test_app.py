@@ -1,6 +1,6 @@
 """Required tests from SKILL.md:
 1. IDs increase per project and are not reused after deletion or archiving
-2. Seeding twice gives 30 tasks and the expected counts
+2. Seeding twice creates the structure (no tasks) and changes nothing
 3. Due-this-week and overdue logic at the date boundaries
 4. Finishing a review archives only Completed tasks
 5. A new SBU added through the app gets a board and dashboard counts
@@ -47,16 +47,16 @@ def test_ids_increase_and_never_reused(client, db_path):
     assert r2.status_code == 303
 
     ids = task_ids(db_path)
-    assert "AAIL-DEC-08" in ids and "AAIL-DEC-09" in ids
+    assert "AAIL-DEC-01" in ids and "AAIL-DEC-02" in ids
 
-    client.delete("/api/tasks/AAIL-DEC-08")
+    client.delete("/api/tasks/AAIL-DEC-01")
     client.post("/api/tasks", data={"sbu_code": "AAIL", "project_code": "DEC", "title": "C"})
     ids = task_ids(db_path)
-    assert "AAIL-DEC-08" not in ids          # deleted, never reused
-    assert "AAIL-DEC-10" in ids              # counter kept increasing
+    assert "AAIL-DEC-01" not in ids          # deleted, never reused
+    assert "AAIL-DEC-03" in ids              # counter kept increasing
 
 
-# ---- Test 2: seeding twice gives 30 tasks and expected counts ----
+# ---- Test 2: seeding twice creates the structure and changes nothing ----
 
 def test_seed_is_idempotent(db_path):
     from app.db import init_db
@@ -69,11 +69,14 @@ def test_seed_is_idempotent(db_path):
         "SELECT status, COUNT(*) AS c FROM task GROUP BY status").fetchall()}
     counters = {f"{r['sbu_code']}-{r['project_code']}": r["next_number"]
                 for r in conn.execute("SELECT * FROM task_counter").fetchall()}
+    names = {r["code"]: r["name"] for r in conn.execute(
+        "SELECT code, name FROM project").fetchall()}
     conn.close()
-    assert total == 30
-    assert counts == {"Pending": 26, "In Progress": 1, "In Review": 1,
-                      "Completed": 1, "Blocked": 1}
-    assert counters == {"AAIL-DEC": 8, "AAIL-GDB": 8, "AAIL-YRL": 9, "AAIL-EVL": 9}
+    assert total == 0
+    assert counts == {}
+    assert counters == {"AAIL-DEC": 1, "AAIL-GDB": 1, "AAIL-YRL": 1, "AAIL-EVL": 1}
+    assert names == {"DEC": "December content", "YRL": "Yearly content calendar",
+                     "EVL": "Electric forklift launch", "GDB": "Goody bags"}
 
 
 # ---- Test 3: due-this-week and overdue logic at the date boundaries ----
@@ -117,19 +120,19 @@ def test_due_and_overdue_boundaries(db_path):
 def test_finish_review_archives_only_completed(client, db_path):
     client.post("/api/tasks", data={"sbu_code": "AAIL", "project_code": "YRL", "title": "Finish me"})
     client.post("/api/tasks", data={"sbu_code": "AAIL", "project_code": "YRL", "title": "Keep me"})
-    # the first new task is AAIL-YRL-09 (counter was 9)
-    client.patch("/api/tasks/AAIL-YRL-09", json={"status": "Completed"})
+    # first new task in YRL is AAIL-YRL-01 (counter starts at 1)
+    client.patch("/api/tasks/AAIL-YRL-01", json={"status": "Completed"})
 
     r = client.post("/api/review/finish", data={
-        "done": "AAIL-YRL-09", "slipped": "", "decisions": "", "next_priorities": ""},
+        "done": "AAIL-YRL-01", "slipped": "", "decisions": "", "next_priorities": ""},
         follow_redirects=False)
     assert r.status_code == 303
 
     conn = connect(db_path)
     archived = conn.execute(
-        "SELECT archived_at FROM task WHERE id = 'AAIL-YRL-09'").fetchone()["archived_at"]
+        "SELECT archived_at FROM task WHERE id = 'AAIL-YRL-01'").fetchone()["archived_at"]
     kept = conn.execute(
-        "SELECT archived_at FROM task WHERE id = 'AAIL-YRL-10'").fetchone()["archived_at"]
+        "SELECT archived_at FROM task WHERE id = 'AAIL-YRL-02'").fetchone()["archived_at"]
     conn.close()
     assert archived is not None
     assert kept is None
