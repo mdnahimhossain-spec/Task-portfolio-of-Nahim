@@ -7,13 +7,14 @@
 <section class="block">
   <h2>Add an idea</h2>
   <form method="post" action="/api/ideas" class="form-row">
-    <div class="field grow"><label>Title</label><input name="title" required /></div>
-    <div class="field grow"><label>Note</label><input name="note" /></div>
+    <div class="field grow"><label>Title</label><input name="title" required /><span class="helper">A short name for the idea — e.g. “Winter fog safety campaign”.</span></div>
+    <div class="field grow"><label>Note</label><input name="note" /><span class="helper">Why it matters, or any detail (optional).</span></div>
     <div class="field"><label>SBU (optional)</label>
       <select name="sbu_code">
         <option value="">—</option>
         {% for s in sbus %}<option value="{{ s.code }}">{{ s.code }}</option>{% endfor %}
       </select>
+      <span class="helper">Which SBU the idea belongs to.</span>
     </div>
     <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Add idea</button></div>
   </form>
