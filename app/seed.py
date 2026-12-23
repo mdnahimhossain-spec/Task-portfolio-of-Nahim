@@ -2,6 +2,12 @@
 from .db import connect, now_iso
 
 SIZES = {"DEC": 7, "GDB": 7, "YRL": 8, "EVL": 8}
+PROJECT_NAMES = {
+    "DEC": "December content",
+    "YRL": "Yearly content calendar",
+    "EVL": "Electric forklift launch",
+    "GDB": "Goody bags",
+}
 SPECIAL = {
     ("DEC", 2): "In Progress",
     ("GDB", 7): "In Review",
@@ -24,6 +30,12 @@ def seed(db_path):
         cur.execute(
             "INSERT OR IGNORE INTO task_counter (sbu_code, project_code, next_number) "
             "VALUES ('AAIL', ?, 1)", (pcode,))
+        # Fill project names where still empty (idempotent; never overwrites
+        # a name the user set themselves).
+        cur.execute(
+            "UPDATE project SET name = ? "
+            "WHERE sbu_code = 'AAIL' AND code = ? AND name = ''",
+            (PROJECT_NAMES[pcode], pcode))
 
     total = cur.execute("SELECT COUNT(*) AS c FROM task").fetchone()["c"]
     if total == 0:
