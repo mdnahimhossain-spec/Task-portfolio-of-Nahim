@@ -4,6 +4,16 @@
 <h1 class="page-title">Dashboard</h1>
 <p class="page-sub">Every SBU at a glance — counts, this week's deadlines and what needs a decision.</p>
 
+<section class="kpi-grid" aria-label="Summary">
+  <div class="kpi kpi-total"><div class="kpi-num">{{ data.total }}</div><div class="kpi-label">Total tasks</div></div>
+  <div class="kpi kpi-pending"><div class="kpi-num">{{ data.totals.get('Pending', 0) }}</div><div class="kpi-label">Pending</div></div>
+  <div class="kpi kpi-progress"><div class="kpi-num">{{ data.totals.get('In Progress', 0) }}</div><div class="kpi-label">In progress</div></div>
+  <div class="kpi kpi-review"><div class="kpi-num">{{ data.totals.get('In Review', 0) }}</div><div class="kpi-label">In review</div></div>
+  <div class="kpi kpi-done"><div class="kpi-num">{{ data.totals.get('Completed', 0) }}</div><div class="kpi-label">Completed</div></div>
+  <div class="kpi kpi-blocked"><div class="kpi-num">{{ data.totals.get('Blocked', 0) }}</div><div class="kpi-label">Blocked</div></div>
+  <div class="kpi kpi-overdue"><div class="kpi-num">{{ data.overdue }}</div><div class="kpi-label">Overdue</div></div>
+</section>
+
 <div class="grid-3">
 
   <section class="block">
