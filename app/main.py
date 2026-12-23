@@ -20,7 +20,7 @@ from .queries import dashboard_data, group_by_month, month_label
 from .seed import seed
 
 BASE = Path(__file__).resolve().parent
-STATUSES = ["Pending", "In Progress", "In Review", "Completed", "Blocked"]
+STATUSES = ["Completed", "In Progress", "In Review", "Pending", "Blocked"]
 SLUGS = {
     "Pending": "pending", "In Progress": "in-progress", "In Review": "in-review",
     "Completed": "completed", "Blocked": "blocked",
