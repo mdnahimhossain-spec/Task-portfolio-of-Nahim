@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Ideas{% endblock %}
+{% block content %}
+<h1 class="page-title">Ideas &amp; Backlog</h1>
+<p class="page-sub">Captured thoughts without a task ID. Promote one when it's time to work on it.</p>
+
+<section class="block">
+  <h2>Add an idea</h2>
+  <form method="post" action="/api/ideas" class="form-row">
+    <div class="field grow"><label>Title</label><input name="title" required /></div>
+    <div class="field grow"><label>Note</label><input name="note" /></div>
+    <div class="field"><label>SBU (optional)</label>
+      <select name="sbu_code">
+        <option value="">—</option>
+        {% for s in sbus %}<option value="{{ s.code }}">{{ s.code }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Add idea</button></div>
+  </form>
+</section>
+
+<section class="block">
+  <h2>Backlog</h2>
+  {% if ideas %}
+  <table>
+    <thead><tr><th>Title</th><th>Note</th><th>SBU</th><th>Added</th><th></th></tr></thead>
+    <tbody>
+      {% for i in ideas %}
+      <tr>
+        <td><strong>{{ i.title or '(no title)' }}</strong></td>
+        <td>{{ i.note or '—' }}</td>
+        <td class="mono">{{ i.sbu_code or '—' }}</td>
+        <td class="helper">{{ i.created_at[:10] }}</td>
+        <td>
+          {% if i.promoted_task_id %}
+          <span class="helper">Promoted → <strong class="mono">{{ i.promoted_task_id }}</strong></span>
+          {% else %}
+          <details>
+            <summary>Promote idea</summary>
+            <form method="post" action="/api/ideas/{{ i.id }}/promote" class="form-row">
+              <div class="field"><label>SBU</label>
+                <select name="sbu_code" required>
+                  {% for s in sbus %}<option value="{{ s.code }}" {{ 'selected' if i.sbu_code == s.code }}>{{ s.code }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="field grow"><label>Project</label>
+                <select name="project_code" required>
+                  {% for p in projects %}<option value="{{ p.code }}">{{ p.sbu_code }}-{{ p.code }}{% if p.name %} — {{ p.name }}{% endif %}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Promote idea</button></div>
+            </form>
+          </details>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="helper">No ideas yet. Add one.</p>
+  {% endif %}
+</section>
+{% endblock %}
