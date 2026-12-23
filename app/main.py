@@ -138,7 +138,7 @@ def create_app(db_path=None):
     @app.post("/api/tasks")
     def add_task(sbu_code: str = Form(...), project_code: str = Form(...),
                  title: str = Form(""), description: str = Form(""),
-                 owner_person_id: str = Form(""), due_date: str = Form("")):
+                 owner_name: str = Form(""), due_date: str = Form("")):
         conn = connect(app.state.db_path)
         back = "/sbu/" + sbu_code
         proj = conn.execute(
@@ -148,11 +148,16 @@ def create_app(db_path=None):
             conn.close()
             return redirect_with(back, f"Project {sbu_code}-{project_code} not found — add it in Registries first.")
         owner = None
-        if owner_person_id.strip():
-            owner = int(owner_person_id)
-            if conn.execute("SELECT id FROM person WHERE id = ?", (owner,)).fetchone() is None:
-                conn.close()
-                return redirect_with(back, "Unknown owner — add the person in Registries first.")
+        if owner_name.strip():
+            name = owner_name.strip()
+            row = conn.execute(
+                "SELECT id FROM person WHERE lower(name) = lower(?)", (name,)).fetchone()
+            if row:
+                owner = row["id"]
+            else:
+                with conn:
+                    cur = conn.execute("INSERT INTO person (name) VALUES (?)", (name,))
+                owner = cur.lastrowid
         if due_date.strip():
             try:
                 date.fromisoformat(due_date)
