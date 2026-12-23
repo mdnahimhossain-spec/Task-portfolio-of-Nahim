@@ -8,20 +8,22 @@
   <summary>Add task</summary>
   <form method="post" action="/api/tasks" class="form-row">
     <input type="hidden" name="sbu_code" value="{{ sbu.code }}" />
-    <div class="field grow"><label for="title">Title</label><input id="title" name="title" required /></div>
+    <div class="field grow"><label for="title">Title</label><input id="title" name="title" required /><span class="helper">What should be done — e.g. “Design BR01 artwork”.</span></div>
     <div class="field"><label for="project">Project</label>
       <select id="project" name="project_code" required>
         {% for p in projects %}<option value="{{ p.code }}">{{ p.name or p.code }}</option>{% endfor %}
       </select>
+      <span class="helper">Which project this task belongs to.</span>
     </div>
     <div class="field"><label for="owner">Task assigned person</label>
       <input id="owner" name="owner_name" list="people-list" placeholder="Type a name" autocomplete="off" />
       <datalist id="people-list">
         {% for p in people %}<option value="{{ p.name }}"></option>{% endfor %}
       </datalist>
+      <span class="helper">Who assigned this task. A new name is added to the People Registry automatically.</span>
     </div>
-    <div class="field"><label for="due">Due date</label><input id="due" name="due_date" type="date" /></div>
-    <div class="field"><label for="desc">Description</label><input id="desc" name="description" /></div>
+    <div class="field"><label for="due">Due date</label><input id="due" name="due_date" type="date" /><span class="helper">Deadline (YYYY-MM-DD). Leave empty if there is none.</span></div>
+    <div class="field"><label for="desc">Description</label><input id="desc" name="description" /><span class="helper">Any extra detail about the task (optional).</span></div>
     <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Add task</button></div>
   </form>
 </details>
@@ -32,12 +34,14 @@
       <option value="">All</option>
       {% for p in projects %}<option value="{{ p.code }}" {{ 'selected' if proj_f == p.code }}>{{ p.name or p.code }}</option>{% endfor %}
     </select>
+    <span class="helper">Show only tasks of this project.</span>
   </label>
   <label>Task assigned person
     <select name="owner" class="auto-submit">
       <option value="">All</option>
       {% for p in people %}<option value="{{ p.id }}" {{ 'selected' if own_f == p.id|string }}>{{ p.name }}</option>{% endfor %}
     </select>
+    <span class="helper">Show only tasks assigned by this person.</span>
   </label>
   {% if proj_f or own_f %}<a href="/sbu/{{ sbu.code }}" class="helper">Clear filters</a>{% endif %}
 </form>
