@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Weekly review{% endblock %}
+{% block content %}
+<h1 class="page-title">Weekly Review</h1>
+<p class="page-sub">Week of {{ week }} (Monday). One entry per week.</p>
+
+<section class="block">
+  <form method="post" action="/api/review/finish" class="review-form">
+    <input type="hidden" name="week_start" value="{{ week }}" />
+    <div class="field">
+      <label for="done">Done</label>
+      <textarea id="done" name="done" rows="6">{{ entry.done }}</textarea>
+      <span class="helper">{% if prefilled %}Prefilled from completed tasks — edit before saving.{% else %}Saved entry — edit and finish again to update.{% endif %}</span>
+    </div>
+    <div class="field">
+      <label for="slipped">Slipped</label>
+      <textarea id="slipped" name="slipped" rows="6">{{ entry.slipped }}</textarea>
+      <span class="helper">{% if prefilled %}Prefilled from overdue tasks — edit before saving.{% endif %}</span>
+    </div>
+    <div class="field">
+      <label for="decisions">Decisions</label>
+      <textarea id="decisions" name="decisions" rows="4">{{ entry.decisions }}</textarea>
+    </div>
+    <div class="field">
+      <label for="next_priorities">Next priorities</label>
+      <textarea id="next_priorities" name="next_priorities" rows="4">{{ entry.next_priorities }}</textarea>
+    </div>
+    <p class="helper">Finishing the review saves this entry and archives all Completed tasks (they move to the Archive tab).</p>
+    <button type="submit" class="primary">Finish review</button>
+  </form>
+</section>
+{% endblock %}
