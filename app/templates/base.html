@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}Task Manager{% endblock %} · AKIJ Automobiles</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="logo">AKIJ Task Manager</div>
+      <nav>
+        <a href="/" class="{{ 'active' if page == 'dashboard' }}">Dashboard</a>
+        <div class="nav-label">SBU boards</div>
+        {% for s in sbus %}
+        <a href="/sbu/{{ s['code'] }}" class="{{ 'active' if page == 'kanban' and current_sbu == s['code'] }}">{{ s['code'] }} — {{ s['company_name'] or 'New SBU' }}</a>
+        {% endfor %}
+        {% if not sbus %}
+        <a href="/registries" class="muted-link">No SBUs yet — add one in Registries</a>
+        {% endif %}
+        <div class="nav-label">Workspace</div>
+        <a href="/waiting" class="{{ 'active' if page == 'waiting' }}">Waiting on</a>
+        <a href="/ideas" class="{{ 'active' if page == 'ideas' }}">Ideas</a>
+        <a href="/review" class="{{ 'active' if page == 'review' }}">Weekly review</a>
+        <a href="/archive" class="{{ 'active' if page == 'archive' }}">Archive</a>
+        <div class="nav-label">Setup</div>
+        <a href="/registries" class="{{ 'active' if page == 'registries' }}">Registries</a>
+      </nav>
+    </aside>
+
+    <main class="main">
+      {% if message %}
+      <div class="flash" role="status">{{ message }}</div>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
