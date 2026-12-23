@@ -20,10 +20,12 @@
     <div class="field">
       <label for="decisions">Decisions</label>
       <textarea id="decisions" name="decisions" rows="4">{{ entry.decisions }}</textarea>
+      <span class="helper">What was decided in this week's review.</span>
     </div>
     <div class="field">
       <label for="next_priorities">Next priorities</label>
       <textarea id="next_priorities" name="next_priorities" rows="4">{{ entry.next_priorities }}</textarea>
+      <span class="helper">What to focus on next week.</span>
     </div>
     <p class="helper">Finishing the review saves this entry and archives all Completed tasks (they move to the Archive tab).</p>
     <button type="submit" class="primary">Finish review</button>
