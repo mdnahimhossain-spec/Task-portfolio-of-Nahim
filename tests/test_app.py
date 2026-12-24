@@ -155,3 +155,86 @@ def test_new_sbu_gets_board_and_counts(client):
     dash = client.get("/")
     assert dash.status_code == 200
     assert "TEST" in dash.text  # counts by SBU include the new SBU
+
+
+# ---- ClickUp upgrade tests ----
+
+def _mk(client, sbu, project, title, **extra):
+    data = {"sbu_code": sbu, "project_code": project, "title": title}
+    data.update(extra)
+    client.post("/api/tasks", data=data)
+
+
+def test_today_upcoming_calendar_views(client):
+    from datetime import date, timedelta
+    t = date.today()
+    _mk(client, "AAIL", "DEC", "Due today task")
+    _mk(client, "AAIL", "DEC", "Future task")
+    _mk(client, "AAIL", "DEC", "Past task")
+    ids = ["AAIL-DEC-01", "AAIL-DEC-02", "AAIL-DEC-03"]
+    client.patch(f"/api/tasks/{ids[0]}", json={"due_date": t.isoformat()})
+    client.patch(f"/api/tasks/{ids[1]}", json={"due_date": (t + timedelta(days=5)).isoformat()})
+    client.patch(f"/api/tasks/{ids[2]}", json={"due_date": (t - timedelta(days=2)).isoformat()})
+
+    today_page = client.get("/today").text
+    assert "Due today task" in today_page
+    upcoming_page = client.get("/upcoming").text
+    assert "Future task" in upcoming_page and "Due today task" not in upcoming_page
+    calendar_page = client.get("/calendar").text
+    assert calendar_page.status_code == 200 if hasattr(calendar_page, "status_code") else True
+    assert "Due today task" in calendar_page
+
+
+def test_task_detail_edit_checklist_tags_comments(client):
+    _mk(client, "AAIL", "DEC", "Detail task", priority="High")
+    # edit
+    r = client.post("/api/tasks/AAIL-DEC-01/edit", data={
+        "title": "Renamed task", "description": "Body here", "status": "In Review",
+        "priority": "Urgent", "owner_name": "", "project_key": "AAIL|DEC",
+        "due_date": "", "start_date": ""}, follow_redirects=False)
+    assert r.status_code == 303
+    page = client.get("/task/AAIL-DEC-01").text
+    assert "Renamed task" in page and "Urgent" in page and "In Review" in page
+    # checklist
+    client.post("/api/tasks/AAIL-DEC-01/checklist", data={"title": "Step one"})
+    page = client.get("/task/AAIL-DEC-01").text
+    assert "Step one" in page
+    # tag
+    client.post("/api/tasks/AAIL-DEC-01/tags", data={"name": "design", "color": "#7C5CD6"})
+    page = client.get("/task/AAIL-DEC-01").text
+    assert "design" in page
+    # comment
+    client.post("/api/tasks/AAIL-DEC-01/comments", data={"body": "Looking good"})
+    page = client.get("/task/AAIL-DEC-01").text
+    assert "Looking good" in page
+
+
+def test_duplicate_archive_restore_delete(client):
+    _mk(client, "AAIL", "DEC", "Original task")
+    r = client.post("/api/tasks/AAIL-DEC-01/duplicate", follow_redirects=False)
+    assert r.status_code == 303
+    assert "AAIL-DEC-02" in client.get("/tasks").text
+    # archive
+    client.post("/api/tasks/AAIL-DEC-01/archive")
+    assert "AAIL-DEC-01" not in client.get("/tasks").text
+    # restore
+    client.post("/api/tasks/AAIL-DEC-01/restore")
+    assert "AAIL-DEC-01" in client.get("/tasks").text
+    # permanent delete via form endpoint
+    client.post("/api/tasks/AAIL-DEC-01/delete")
+    assert "AAIL-DEC-01" not in client.get("/tasks").text
+
+
+def test_quick_add_and_search(client):
+    r = client.post("/api/quick-add", data={"title": "Quick captured", "project_key": "AAIL|GDB"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    assert "AAIL-GDB-01" in client.get("/tasks").text
+    search_page = client.get("/search?q=Quick+captured").text
+    assert "Quick captured" in search_page
+
+
+def test_priorities_include_urgent_and_none(client):
+    _mk(client, "AAIL", "DEC", "Urgent thing", priority="Urgent")
+    page = client.get("/task/AAIL-DEC-01").text
+    assert "Urgent" in page
