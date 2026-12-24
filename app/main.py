@@ -762,9 +762,13 @@ def create_app(db_path=None):
         return redirect_with("/registries", f"SBU {code} updated.")
 
     @app.post("/api/project")
-    def add_project(sbu_code: str = Form(...), code: str = Form(...), name: str = Form("")):
+    def add_project(sbu_code: str = Form(...), code: str = Form(""),
+                    project_code: str = Form(""), name: str = Form("")):
         conn = connect(app.state.db_path)
-        code = code.strip().upper()
+        code = (code or project_code).strip().upper()
+        if not code:
+            conn.close()
+            return redirect_with("/registries", "Project needs a code (letters and numbers).")
         try:
             with conn:
                 conn.execute(
@@ -788,6 +792,28 @@ def create_app(db_path=None):
                 (name, owner, status, sbu_code, code))
         conn.close()
         return redirect_with("/registries", f"Project {sbu_code}-{code} updated.")
+
+    @app.post("/api/project/{sbu_code}/{code}/delete")
+    def delete_project(sbu_code: str, code: str):
+        conn = connect(app.state.db_path)
+        n = conn.execute(
+            "SELECT COUNT(*) c FROM task WHERE sbu_code = ? AND project_code = ?",
+            (sbu_code, code)).fetchone()["c"]
+        if n:
+            conn.close()
+            return redirect_with(
+                "/registries",
+                f"Project {sbu_code}-{code} has {n} task(s), so it can't be deleted. "
+                "Archive it instead (Edit → Status = Archived) — tasks keep their IDs.")
+        with conn:
+            conn.execute(
+                "DELETE FROM task_counter WHERE sbu_code = ? AND project_code = ?",
+                (sbu_code, code))
+            conn.execute(
+                "DELETE FROM project WHERE sbu_code = ? AND code = ?",
+                (sbu_code, code))
+        conn.close()
+        return redirect_with("/registries", f"Project {sbu_code}-{code} deleted.")
 
     @app.post("/api/person")
     def add_person(name: str = Form(...), role: str = Form(""),
