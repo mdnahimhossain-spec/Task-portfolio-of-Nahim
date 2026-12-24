@@ -5,10 +5,22 @@
 <p class="page-sub">{{ today.strftime('%A, %d %B %Y') }} · Here's where things stand.</p>
 
 <section class="kpi-grid" aria-label="Summary">
-  <a class="kpi kpi-total kpi-link" href="/tasks?open=1"><div class="kpi-num">{{ open_tasks }}</div><div class="kpi-label">Open tasks</div></a>
-  <a class="kpi kpi-done kpi-link" href="/tasks?status=Completed"><div class="kpi-num">{{ completed_week }}</div><div class="kpi-label">Done this week</div></a>
-  <a class="kpi kpi-overdue kpi-link" href="/tasks?overdue=1"><div class="kpi-num">{{ data.overdue }}</div><div class="kpi-label">Overdue</div></a>
-  <a class="kpi kpi-progress kpi-link" href="/tasks"><div class="kpi-num">{{ data.total }}</div><div class="kpi-label">Total tasks</div></a>
+  <a class="kpi kpi-total kpi-link" href="/tasks?open=1">
+    <span class="kpi-top"><span class="kpi-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span><span class="kpi-num">{{ open_tasks }}</span></span>
+    <span class="kpi-label">Open tasks</span>
+  </a>
+  <a class="kpi kpi-done kpi-link" href="/tasks?status=Completed">
+    <span class="kpi-top"><span class="kpi-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg></span><span class="kpi-num">{{ completed_week }}</span></span>
+    <span class="kpi-label">Done this week</span>
+  </a>
+  <a class="kpi kpi-overdue kpi-link" href="/tasks?overdue=1">
+    <span class="kpi-top"><span class="kpi-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="kpi-num">{{ data.overdue }}</span></span>
+    <span class="kpi-label">Overdue</span>
+  </a>
+  <a class="kpi kpi-progress kpi-link" href="/tasks">
+    <span class="kpi-top"><span class="kpi-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5M2 12l10 5 10-5"/></svg></span><span class="kpi-num">{{ data.total }}</span></span>
+    <span class="kpi-label">Total tasks</span>
+  </a>
 </section>
 
 <div class="grid-3">
