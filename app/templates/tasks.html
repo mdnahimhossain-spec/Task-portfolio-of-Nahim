@@ -12,46 +12,51 @@
       {% for s in STATUSES %}<option value="{{ s }}" {{ 'selected' if status_f == s }}>{{ s }}</option>{% endfor %}
     </select>
   </label>
-  <label>Project
-    <select name="project">
-      <option value="">All</option>
-      {% for p in projects_all %}<option value="{{ p.code }}" {{ 'selected' if proj_f == p.code }}>{{ p.code }} — {{ p.name or p.code }}</option>{% endfor %}
-    </select>
-  </label>
-  <label>SBU
-    <select name="sbu">
-      <option value="">All</option>
-      {% for s in sbus_all %}<option value="{{ s.code }}" {{ 'selected' if sbu_f == s.code }}>{{ s.code }}</option>{% endfor %}
-    </select>
-  </label>
-  <label>Priority
-    <select name="priority">
-      <option value="">All</option>
-      {% for p in PRIORITIES %}<option value="{{ p }}" {{ 'selected' if prio_f == p }}>{{ p }}</option>{% endfor %}
-    </select>
-  </label>
-  <label>Group
-    <select name="group">
-      <option value="" {{ 'selected' if not group }}>None</option>
-      <option value="status" {{ 'selected' if group == 'status' }}>By status</option>
-      <option value="priority" {{ 'selected' if group == 'priority' }}>By priority</option>
-      <option value="project" {{ 'selected' if group == 'project' }}>By project</option>
-    </select>
-  </label>
-  <label>Sort
-    <select name="sort">
-      <option value="due" {{ 'selected' if sort == 'due' }}>Due date</option>
-      <option value="priority" {{ 'selected' if sort == 'priority' }}>Priority</option>
-      <option value="created" {{ 'selected' if sort == 'created' }}>Created</option>
-      <option value="title" {{ 'selected' if sort == 'title' }}>Title</option>
-    </select>
-  </label>
-  <label>Order
-    <select name="order">
-      <option value="asc" {{ 'selected' if order == 'asc' }}>Ascending</option>
-      <option value="desc" {{ 'selected' if order == 'desc' }}>Descending</option>
-    </select>
-  </label>
+  <details class="filters-more">
+    <summary>More filters</summary>
+    <div class="filters-extra">
+      <label>Project
+        <select name="project">
+          <option value="">All</option>
+          {% for p in projects_all %}<option value="{{ p.code }}" {{ 'selected' if proj_f == p.code }}>{{ p.code }} — {{ p.name or p.code }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>SBU
+        <select name="sbu">
+          <option value="">All</option>
+          {% for s in sbus_all %}<option value="{{ s.code }}" {{ 'selected' if sbu_f == s.code }}>{{ s.code }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Priority
+        <select name="priority">
+          <option value="">All</option>
+          {% for p in PRIORITIES %}<option value="{{ p }}" {{ 'selected' if prio_f == p }}>{{ p }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Group
+        <select name="group">
+          <option value="" {{ 'selected' if not group }}>None</option>
+          <option value="status" {{ 'selected' if group == 'status' }}>By status</option>
+          <option value="priority" {{ 'selected' if group == 'priority' }}>By priority</option>
+          <option value="project" {{ 'selected' if group == 'project' }}>By project</option>
+        </select>
+      </label>
+      <label>Sort
+        <select name="sort">
+          <option value="due" {{ 'selected' if sort == 'due' }}>Due date</option>
+          <option value="priority" {{ 'selected' if sort == 'priority' }}>Priority</option>
+          <option value="created" {{ 'selected' if sort == 'created' }}>Created</option>
+          <option value="title" {{ 'selected' if sort == 'title' }}>Title</option>
+        </select>
+      </label>
+      <label>Order
+        <select name="order">
+          <option value="asc" {{ 'selected' if order == 'asc' }}>Ascending</option>
+          <option value="desc" {{ 'selected' if order == 'desc' }}>Descending</option>
+        </select>
+      </label>
+    </div>
+  </details>
   <button type="submit" class="primary">Apply</button>
   {% if q or status_f or proj_f or sbu_f or prio_f or group %}<a href="/tasks" class="helper">Clear</a>{% endif %}
 </form>
@@ -93,7 +98,7 @@
           <td><a href="/task/{{ t.id }}"><strong>{{ t.title or '(no title)' }}</strong></a></td>
           <td class="mono">{{ projects.get(t.sbu_code + '|' + t.project_code, t.project_code) }}</td>
           <td><span class="chip chip-prio-{{ PRIORITY_SLUGS.get(t.priority, 'none') }}">{{ t.priority }}</span></td>
-          <td class="mono {{ 'due-overdue' if t.due_date and t.due_date < today and t.status != 'Completed' }}">{{ t.due_date or '—' }}</td>
+          <td class="mono {{ 'due-overdue' if t.due_date and t.due_date < today and t.status != 'Completed' }}">{{ t.due_date|fmt_d if t.due_date else '—' }}</td>
           <td><span class="chip chip-{{ SLUGS[t.status] }}">{{ t.status }}</span></td>
           <td>{{ owners.get(t.owner_person_id, '—') }}</td>
         </tr>
