@@ -23,6 +23,31 @@
   </a>
 </section>
 
+<section class="block">
+  <h2>Counts by SBU</h2>
+  {% if data.counts %}
+  <table>
+    <thead><tr><th>SBU</th>{% for s in STATUSES %}<th>{{ s }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for code, buckets in data.counts.items() %}
+      <tr>
+        <td><strong>{{ code }}</strong><div class="helper">{{ sbu_names.get(code, '') }}</div></td>
+        {% for s in STATUSES %}
+        <td>
+          {% if buckets.get(s, 0) > 0 %}
+          <a class="chip chip-{{ SLUGS[s] }} chip-link" href="/tasks?sbu={{ code }}&status={{ s }}">{{ buckets.get(s, 0) }}</a>
+          {% else %}<span class="chip-empty">0</span>{% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="helper">No SBUs yet. Add one in <a href="/registries">Registries</a>.</p>
+  {% endif %}
+</section>
+
 <div class="grid-3">
   <section class="block">
     <h2>Focus <span class="helper">(overdue · today · tomorrow)</span></h2>
@@ -100,31 +125,6 @@
     </div>
     {% endfor %}
   </div>
-  {% endif %}
-</section>
-
-<section class="block">
-  <h2>Counts by SBU</h2>
-  {% if data.counts %}
-  <table>
-    <thead><tr><th>SBU</th>{% for s in STATUSES %}<th>{{ s }}</th>{% endfor %}</tr></thead>
-    <tbody>
-      {% for code, buckets in data.counts.items() %}
-      <tr>
-        <td><strong>{{ code }}</strong><div class="helper">{{ sbu_names.get(code, '') }}</div></td>
-        {% for s in STATUSES %}
-        <td>
-          {% if buckets.get(s, 0) > 0 %}
-          <a class="chip chip-{{ SLUGS[s] }} chip-link" href="/tasks?sbu={{ code }}&status={{ s }}">{{ buckets.get(s, 0) }}</a>
-          {% else %}<span class="chip-empty">0</span>{% endif %}
-        </td>
-        {% endfor %}
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p class="helper">No SBUs yet. Add one in <a href="/registries">Registries</a>.</p>
   {% endif %}
 </section>
 {% endblock %}
