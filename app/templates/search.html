@@ -20,7 +20,7 @@
         <span class="chip chip-{{ SLUGS[t.status] }}">{{ t.status }}</span>
         <a href="/task/{{ t.id }}"><strong class="mono">{{ t.id }}</strong> {{ t.title or '(no title)' }}</a>
       </div>
-      <div class="helper">{{ projects.get(t.sbu_code + '|' + t.project_code, t.project_code) }} · due {{ t.due_date or '—' }}</div>
+      <div class="helper">{{ projects.get(t.sbu_code + '|' + t.project_code, t.project_code) }} · due {{ t.due_date|fmt_d if t.due_date else '—' }}</div>
     </li>
     {% endfor %}
   </ul>
