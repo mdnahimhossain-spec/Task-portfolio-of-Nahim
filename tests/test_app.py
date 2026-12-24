@@ -220,8 +220,11 @@ def test_duplicate_archive_restore_delete(client):
     # restore
     client.post("/api/tasks/AAIL-DEC-01/restore")
     assert "AAIL-DEC-01" in client.get("/tasks").text
-    # permanent delete via form endpoint
-    client.post("/api/tasks/AAIL-DEC-01/delete")
+    # permanent delete via form endpoint requires typed confirmation
+    r_no = client.post("/api/tasks/AAIL-DEC-01/delete", data={"confirm": "wrong"}, follow_redirects=False)
+    assert r_no.status_code == 303
+    assert "AAIL-DEC-01" in client.get("/tasks").text  # not deleted without the right confirmation
+    client.post("/api/tasks/AAIL-DEC-01/delete", data={"confirm": "AAIL-DEC-01"})
     assert "AAIL-DEC-01" not in client.get("/tasks").text
 
 
