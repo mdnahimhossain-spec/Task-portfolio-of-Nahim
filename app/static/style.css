@@ -635,6 +635,30 @@ tbody tr:hover { background: var(--hover); }
 
 .theme-choice { min-width: 96px; }
 
+/* ---------- clickable summary cards/rows ---------- */
+a.kpi-link {
+  text-decoration: none;
+  color: inherit;
+  display: block;
+}
+a.kpi-link:hover { text-decoration: none; }
+.chip-link { text-decoration: none; }
+.chip-link:hover { opacity: 0.85; }
+a.dist-link {
+  text-decoration: none;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+a.dist-link:hover { background: var(--hover); }
+a.dist-link .bar { flex: 1; }
+a.heading-link { text-decoration: none; color: inherit; }
+a.heading-link:hover { color: var(--green-text); text-decoration: underline; }
+
 /* ---------- responsive ---------- */
 @media (max-width: 768px) {
   .layout { display: block; min-height: auto; }
