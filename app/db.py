@@ -15,6 +15,7 @@ from pathlib import Path
 try:
     import psycopg2
     from psycopg2.extras import RealDictCursor
+    from psycopg2.pool import ThreadedConnectionPool
     HAS_PSYCOPG = True
 except ImportError:  # pragma: no cover
     HAS_PSYCOPG = False
@@ -127,45 +128,73 @@ class PgCursor:
 
 
 class PgConn:
+    """A pooled Postgres connection. close() returns the connection to the
+    pool instead of closing it, so page loads reuse warm connections (the
+    local app opens several connections per page — this removes the per-request
+    handshake that made every page take ~5 seconds)."""
+
     backend = "pg"
 
-    def __init__(self, dsn):
-        if not HAS_PSYCOPG:
-            raise RuntimeError("psycopg2 is not installed — run: pip install psycopg2-binary")
-        self._conn = psycopg2.connect(
-            dsn, connect_timeout=15, sslmode="require")
+    def __init__(self, pool):
+        self._pool = pool
+        self._raw = pool.getconn()
+
+    def _cursor(self):
+        return self._raw.cursor(cursor_factory=RealDictCursor)
+
+    def _retry(self):
+        self._pool.putconn(self._raw, close=True)
+        self._raw = self._pool.getconn()
 
     def execute(self, sql, args=()):
-        return PgCursor(self._conn.cursor(cursor_factory=RealDictCursor)).execute(sql, args)
+        try:
+            return PgCursor(self._cursor()).execute(sql, args)
+        except (psycopg2.OperationalError, psycopg2.InterfaceError):
+            self._retry()
+            return PgCursor(self._cursor()).execute(sql, args)
 
     def cursor(self):
-        return PgCursor(self._conn.cursor(cursor_factory=RealDictCursor))
+        try:
+            return PgCursor(self._cursor())
+        except (psycopg2.OperationalError, psycopg2.InterfaceError):
+            self._retry()
+            return PgCursor(self._cursor())
 
     def commit(self):
-        self._conn.commit()
+        self._raw.commit()
 
     def rollback(self):
-        self._conn.rollback()
+        self._raw.rollback()
 
     def close(self):
-        self._conn.close()
+        self._pool.putconn(self._raw)
 
     def __enter__(self):
         return self
 
     def __exit__(self, exc_type, exc, tb):
         if exc_type is None:
-            self._conn.commit()
+            self._raw.commit()
         else:
-            self._conn.rollback()
+            self._raw.rollback()
         return False
 
 
 # ---------------- shared API ----------------
 
+_pg_pools = {}
+
+
 def connect(target):
     if is_pg(target):
-        return PgConn(target)
+        if not HAS_PSYCOPG:
+            raise RuntimeError("psycopg2 is not installed — run: pip install psycopg2-binary")
+        pool = _pg_pools.get(target)
+        if pool is None:
+            pool = ThreadedConnectionPool(
+                1, 5, target, connect_timeout=15, sslmode="require")
+            _pg_pools[target] = pool
+        return PgConn(pool)
     conn = sqlite3.connect(target)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
