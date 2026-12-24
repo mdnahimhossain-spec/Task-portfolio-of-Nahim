@@ -19,6 +19,7 @@
           <details>
             <summary>Edit</summary>
             <form method="post" action="/api/sbu/{{ s.code }}/edit" class="form-row">
+              <div class="field"><label>Code (cannot be changed)</label><input value="{{ s.code }}" disabled /><span class="helper">Part of every task ID (e.g. {{ s.code }}-DEC-01). Create a new SBU if you need a different code.</span></div>
               <div class="field grow"><label>Company name</label><input name="company_name" value="{{ s.company_name }}" /></div>
               <div class="field"><label>Lead person</label>
                 <select name="lead_person_id">
@@ -63,7 +64,8 @@
           <details>
             <summary>Edit</summary>
             <form method="post" action="/api/project/{{ p.sbu_code }}/{{ p.code }}/edit" class="form-row">
-              <div class="field grow"><label>Name</label><input name="name" value="{{ p.name }}" /></div>
+              <div class="field"><label>Code (cannot be changed)</label><input value="{{ p.sbu_code }}-{{ p.code }}" disabled /><span class="helper">The code is part of every task ID (e.g. {{ p.sbu_code }}-{{ p.code }}-03), so it stays fixed. Create a new project if you need a different code.</span></div>
+              <div class="field grow"><label>Name</label><input name="name" value="{{ p.name }}" /><span class="helper">Shown in dropdowns and filters. Renaming does not change existing task titles.</span></div>
               <div class="field"><label>Owner</label>
                 <select name="owner_person_id">
                   <option value="">—</option>
