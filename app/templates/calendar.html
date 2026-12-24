@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Calendar{% endblock %}
+{% block content %}
+<div class="panel-head">
+  <div>
+    <h1 class="page-title">Calendar</h1>
+    <p class="page-sub">Tasks by due date. Click a task to open it.</p>
+  </div>
+  <div class="cal-nav">
+    <a href="/calendar?month={{ prev }}" class="btn-link">← {{ prev }}</a>
+    <strong>{{ month_label }}</strong>
+    <a href="/calendar?month={{ next }}" class="btn-link">{{ next }} →</a>
+  </div>
+</div>
+
+<div class="cal-grid cal-weekdays">
+  <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+</div>
+
+{% for week in weeks %}
+<div class="cal-grid">
+  {% for day in week %}
+  <div class="cal-day {{ 'cal-today' if day.isoformat() == today }} {{ 'cal-out' if day.month != month }}">
+    <div class="cal-daynum">{{ day.day }}</div>
+    {% for t in by_day.get(day.isoformat(), [])[:4] %}
+    <a href="/task/{{ t.id }}" class="cal-task chip chip-{{ SLUGS[t.status] }}" title="{{ t.id }} — {{ t.title }}">{{ t.id }}</a>
+    {% endfor %}
+    {% if by_day.get(day.isoformat(), [])|length > 4 %}
+    <div class="helper">+{{ by_day.get(day.isoformat(), [])|length - 4 }} more</div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endfor %}
+{% endblock %}
