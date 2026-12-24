@@ -24,6 +24,92 @@ document.addEventListener("DOMContentLoaded", function () {
     flash.focus({ preventScroll: false });
   }
 
+  // ---- theme switching (light / dark / system) ----
+  function applyTheme(choice) {
+    const root = document.documentElement;
+    if (choice === "system") {
+      localStorage.removeItem("tm-theme");
+      if (window.matchMedia("(prefers-color-scheme: dark)").matches) root.dataset.theme = "dark";
+      else delete root.dataset.theme;
+    } else if (choice === "dark") {
+      localStorage.setItem("tm-theme", "dark");
+      root.dataset.theme = "dark";
+    } else {
+      localStorage.setItem("tm-theme", "light");
+      delete root.dataset.theme;
+    }
+  }
+  const toggleBtn = document.getElementById("themeToggle");
+  if (toggleBtn) {
+    toggleBtn.addEventListener("click", function () {
+      const current = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+      applyTheme(current === "dark" ? "light" : "dark");
+    });
+  }
+  document.querySelectorAll("[data-theme-choice]").forEach(function (btn) {
+    btn.addEventListener("click", function () { applyTheme(btn.dataset.themeChoice); });
+  });
+
+  // ---- keyboard shortcuts: / search · c quick add · Esc close ----
+  document.addEventListener("keydown", function (e) {
+    const tag = (e.target.tagName || "").toLowerCase();
+    const typing = tag === "input" || tag === "textarea" || tag === "select" || e.target.isContentEditable;
+    if (e.key === "Escape") {
+      document.querySelectorAll("details[open]").forEach(function (d) { d.removeAttribute("open"); });
+      return;
+    }
+    if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "/") {
+      const s = document.getElementById("globalSearch");
+      if (s) { e.preventDefault(); s.focus(); }
+    } else if (e.key === "c" || e.key === "C") {
+      const qa = document.getElementById("quickAdd");
+      if (qa) {
+        e.preventDefault();
+        qa.setAttribute("open", "");
+        const inp = document.getElementById("quickAddTitle");
+        if (inp) inp.focus();
+      }
+    }
+  });
+
+  // ---- bulk selection on /tasks ----
+  const selectAll = document.getElementById("selectAll");
+  const checkboxes = document.querySelectorAll(".task-check");
+  const bulkCount = document.getElementById("bulkCount");
+  const bulkAction = document.getElementById("bulkAction");
+  const bulkValue = document.getElementById("bulkValue");
+  function updateBulkCount() {
+    if (!bulkCount) return;
+    const n = document.querySelectorAll(".task-check:checked").length;
+    bulkCount.textContent = n ? n + " selected" : "";
+  }
+  if (selectAll) {
+    selectAll.addEventListener("change", function () {
+      checkboxes.forEach(function (c) { c.checked = selectAll.checked; });
+      updateBulkCount();
+    });
+    checkboxes.forEach(function (c) { c.addEventListener("change", updateBulkCount); });
+  }
+  if (bulkAction && bulkValue) {
+    bulkAction.addEventListener("change", function () {
+      const isPriority = bulkAction.value === "priority";
+      bulkValue.innerHTML = isPriority
+        ? ["Urgent", "High", "Medium", "Low", "None"].map(function (p) { return '<option>' + p + "</option>"; }).join("")
+        : ["Completed", "In Progress", "In Review", "Pending", "Blocked"].map(function (s) { return '<option>' + s + "</option>"; }).join("");
+    });
+  }
+  const bulkForm = document.getElementById("bulkForm");
+  if (bulkForm) {
+    bulkForm.addEventListener("submit", function (e) {
+      const n = document.querySelectorAll(".task-check:checked").length;
+      if (!n) { e.preventDefault(); alert("Select at least one task first."); return; }
+      if (bulkAction.value === "delete" && !confirm("Delete " + n + " task(s) permanently? This cannot be undone.")) {
+        e.preventDefault();
+      }
+    });
+  }
+
   async function setStatus(id, status) {
     const res = await fetch("/api/tasks/" + encodeURIComponent(id), {
       method: "PATCH",
