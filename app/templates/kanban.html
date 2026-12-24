@@ -71,8 +71,10 @@
           <div class="card-title">{{ t.title or '(no title)' }}</div>
           <div class="card-meta">
             <span>{{ owners.get(t.owner_person_id, '') }}</span>
+            <span class="chip chip-prio-{{ PRIORITY_SLUGS.get(t.priority, 'none') }}">{{ t.priority }}</span>
             <span class="{{ 'due-overdue' if t.due_date and t.due_date < today and t.status != 'Completed' }}">{{ t.due_date or 'No due date' }}</span>
           </div>
+          <div class="card-meta"><a href="/task/{{ t.id }}" class="helper">Open details →</a></div>
         </article>
         {% endfor %}
       {% else %}
