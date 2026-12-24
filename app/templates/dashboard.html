@@ -13,21 +13,24 @@
 
 <div class="grid-3">
   <section class="block">
-    <h2>Today's focus</h2>
-    {% if data.due_week %}
+    <h2>Focus <span class="helper">(overdue · today · tomorrow)</span></h2>
+    {% if focus %}
     <ul class="plain-list">
-      {% for t in data.due_week %}
+      {% for t in focus %}
       <li>
         <div class="row-line">
-          <span class="chip chip-{{ SLUGS[t.status] }}">{{ t.status }}</span>
+          {% if t.tag == 'Overdue' %}<span class="chip chip-blocked">Overdue</span>
+          {% elif t.tag == 'Today' %}<span class="chip chip-in-progress">Today</span>
+          {% else %}<span class="chip chip-pending">Tomorrow</span>{% endif %}
+          <span class="chip chip-prio-{{ PRIORITY_SLUGS.get(t.priority, 'none') }}">{{ t.priority }}</span>
           <a href="/task/{{ t.id }}"><strong class="mono">{{ t.id }}</strong> {{ t.title or '(no title)' }}</a>
         </div>
-        <div class="helper">Due {{ t.due_date }}{% if t.due_date == today.isoformat() %} · today{% endif %} · {{ sbu_names.get(t.sbu_code, t.sbu_code) }}</div>
+        <div class="helper">Due {{ t.due_date|fmt_d }} · {{ sbu_names.get(t.sbu_code, t.sbu_code) }}</div>
       </li>
       {% endfor %}
     </ul>
     {% else %}
-    <p class="helper">Nothing due in the next 7 days. Enjoy the calm.</p>
+    <p class="helper">Nothing overdue, due today or tomorrow. Enjoy the calm.</p>
     {% endif %}
   </section>
 
@@ -51,29 +54,32 @@
   </section>
 
   <section class="block">
-    <h2>Escalations</h2>
-    {% if data.escalations %}
+    <h2>Blocked</h2>
+    {% if blocked %}
     <ul class="plain-list">
-      {% for t in data.escalations %}
+      {% for t in blocked %}
       <li>
         <div class="row-line">
-          {% if t.status == 'Blocked' %}<span class="chip chip-blocked">Blocked</span>
-          {% else %}<span class="chip chip-blocked">Overdue</span>{% endif %}
-          <a href="/task/{{ t.id }}"><strong class="mono">{{ t.id }}</strong></a>
+          <span class="chip chip-blocked">Blocked</span>
+          <a href="/task/{{ t.id }}"><strong class="mono">{{ t.id }}</strong> {{ t.title or '(no title)' }}</a>
         </div>
-        <div class="helper">{{ t.title or '(no title)' }}</div>
+        <div class="helper">Due {{ t.due_date|fmt_d if t.due_date else '—' }}</div>
       </li>
       {% endfor %}
     </ul>
     {% else %}
-    <p class="helper">Nothing blocked or overdue.</p>
+    <p class="helper">Nothing blocked. Nothing needs a decision.</p>
     {% endif %}
   </section>
 </div>
 
 <section class="block">
   <h2>Completion trend · last 7 days</h2>
-  <div class="trend">
+  {% set seven_total = trend.values() | sum %}
+  {% if seven_total == 0 %}
+  <p class="helper">No tasks completed in the last 7 days.</p>
+  {% else %}
+  <div class="trend" role="img" aria-label="{{ seven_total }} tasks completed in the last 7 days">
     {% for day, n in trend.items() %}
     <div class="trend-col">
       <div class="trend-bar" style="height: {{ (n * 22) if n else 3 }}px" title="{{ day }}: {{ n }} completed"></div>
@@ -82,6 +88,7 @@
     </div>
     {% endfor %}
   </div>
+  {% endif %}
 </section>
 
 <section class="block">
