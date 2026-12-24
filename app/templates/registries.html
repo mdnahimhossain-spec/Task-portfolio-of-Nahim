@@ -81,6 +81,10 @@
               <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Save</button></div>
             </form>
           </details>
+          <form method="post" action="/api/project/{{ p.sbu_code }}/{{ p.code }}/delete"
+                onsubmit="return confirm('Delete project {{ p.sbu_code }}-{{ p.code }}? Deletion is only allowed when the project has no tasks — if it has tasks, archive it instead (Edit → Status = Archived).')">
+            <button type="submit" class="danger">Delete</button>
+          </form>
         </td>
       </tr>
       {% endfor %}
