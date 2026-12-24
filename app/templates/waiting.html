@@ -48,8 +48,8 @@
         <td><strong class="mono">{{ w.task_id }}</strong></td>
         <td>{{ w.task_title or '(no title)' }}</td>
         <td>{{ w.person_name }}</td>
-        <td>{{ w.asked_date or '—' }}</td>
-        <td>{{ w.chase_date or '—' }}</td>
+        <td>{{ w.asked_date|fmt_d if w.asked_date else '—' }}</td>
+        <td>{{ w.chase_date|fmt_d if w.chase_date else '—' }}</td>
         <td>
           <form method="post" action="/api/waiting/{{ w.id }}/resolve">
             <button type="submit">Resolved</button>
