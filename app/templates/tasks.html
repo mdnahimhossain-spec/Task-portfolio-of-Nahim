@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}All tasks{% endblock %}
+{% block content %}
+<h1 class="page-title">All tasks</h1>
+<p class="page-sub">Every active task in one list. Click a task to open and edit it.</p>
+
+<form method="get" class="filters">
+  <label>Search <input type="search" name="q" value="{{ q }}" placeholder="Title or ID" /></label>
+  <label>Status
+    <select name="status">
+      <option value="">All</option>
+      {% for s in STATUSES %}<option value="{{ s }}" {{ 'selected' if status_f == s }}>{{ s }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Project
+    <select name="project">
+      <option value="">All</option>
+      {% for p in projects_all %}<option value="{{ p.code }}" {{ 'selected' if proj_f == p.code }}>{{ p.code }} — {{ p.name or p.code }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>SBU
+    <select name="sbu">
+      <option value="">All</option>
+      {% for s in sbus_all %}<option value="{{ s.code }}" {{ 'selected' if sbu_f == s.code }}>{{ s.code }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Priority
+    <select name="priority">
+      <option value="">All</option>
+      {% for p in PRIORITIES %}<option value="{{ p }}" {{ 'selected' if prio_f == p }}>{{ p }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Sort
+    <select name="sort">
+      <option value="due" {{ 'selected' if sort == 'due' }}>Due date</option>
+      <option value="priority" {{ 'selected' if sort == 'priority' }}>Priority</option>
+      <option value="created" {{ 'selected' if sort == 'created' }}>Created</option>
+      <option value="title" {{ 'selected' if sort == 'title' }}>Title</option>
+    </select>
+  </label>
+  <label>Order
+    <select name="order">
+      <option value="asc" {{ 'selected' if order == 'asc' }}>Ascending</option>
+      <option value="desc" {{ 'selected' if order == 'desc' }}>Descending</option>
+    </select>
+  </label>
+  <button type="submit" class="primary">Apply</button>
+</form>
+
+<section class="block">
+  {% if tasks %}
+  <table>
+    <thead><tr><th>Task ID</th><th>Task</th><th>Project</th><th>Priority</th><th>Due</th><th>Status</th><th>Assigned by</th></tr></thead>
+    <tbody>
+      {% for t in tasks %}
+      <tr class="{{ 'row-overdue' if t.due_date and t.due_date < today and t.status != 'Completed' }}">
+        <td class="mono"><a href="/task/{{ t.id }}">{{ t.id }}</a></td>
+        <td><a href="/task/{{ t.id }}"><strong>{{ t.title or '(no title)' }}</strong></a></td>
+        <td class="mono">{{ projects.get(t.sbu_code + '|' + t.project_code, t.project_code) }}</td>
+        <td><span class="chip chip-prio-{{ PRIORITY_SLUGS.get(t.priority, 'none') }}">{{ t.priority }}</span></td>
+        <td class="mono {{ 'due-overdue' if t.due_date and t.due_date < today and t.status != 'Completed' }}">{{ t.due_date or '—' }}</td>
+        <td><span class="chip chip-{{ SLUGS[t.status] }}">{{ t.status }}</span></td>
+        <td>{{ owners.get(t.owner_person_id, '—') }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="helper">No tasks match these filters. <a href="/tasks">Clear them</a>, or add a task with the sidebar's Quick add.</p>
+  {% endif %}
+</section>
+{% endblock %}
