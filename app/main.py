@@ -7,6 +7,7 @@ import os
 import hashlib
 import hmac
 import sqlite3
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import List
@@ -18,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 
 from .db import connect, init_db, now_iso, today, current_monday, insert_person_get_id, BDT
 from .queries import dashboard_data, group_by_month, month_label
@@ -88,6 +90,40 @@ def _auth_token():
     return hmac.new(secret.encode(), b"auth", hashlib.sha256).hexdigest()
 
 
+# ---------------- registry cache (fewer DB round-trips) ----------------
+# SBUs, projects and people change rarely, so they are cached per database
+# for a very short time. This removes 2-3 sequential queries from every page.
+_REG_TTL = 1.5  # seconds
+_reg_cache = {}  # db_path -> {"t": ts, "sbus": [...], "projects": [...], "people": [...], "sbu_names": {...}}
+
+
+def get_registry(db_path):
+    now = time.time()
+    entry = _reg_cache.get(db_path)
+    if entry is None or now - entry["t"] > _REG_TTL:
+        conn = connect(db_path)
+        entry = {
+            "t": now,
+            "sbus": conn.execute(
+                "SELECT * FROM sbu WHERE status = 'Active' ORDER BY code").fetchall(),
+            "projects": conn.execute(
+                "SELECT * FROM project WHERE status = 'Active' "
+                "ORDER BY sbu_code, code").fetchall(),
+            "people": conn.execute(
+                "SELECT * FROM person ORDER BY name").fetchall(),
+            "sbu_names": {r["code"]: r["company_name"] for r in conn.execute(
+                "SELECT code, company_name FROM sbu").fetchall()},
+        }
+        conn.close()
+        _reg_cache[db_path] = entry
+    return entry
+
+
+def bust_registry(db_path):
+    """Invalidate the registry cache after writes (edits show instantly)."""
+    _reg_cache.pop(db_path, None)
+
+
 def _auth_ok(request):
     pw = os.environ.get("ACCESS_PASSWORD", "")
     if not pw:
@@ -151,34 +187,27 @@ def create_app(db_path=None):
     app = FastAPI(title="Multi-SBU Task Manager")
     app.state.db_path = db_path
     app.add_middleware(AuthGate)
+    app.add_middleware(GZipMiddleware, minimum_size=800)
     app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
     templates = Jinja2Templates(directory=str(BASE / "templates"))
     templates.env.filters["fmt_d"] = fmt_d
     templates.env.filters["fmt_dt"] = fmt_dt
 
     def render(request, name, ctx, page, current_sbu=None):
-        conn = connect(request.app.state.db_path)
-        sbus = conn.execute(
-            "SELECT * FROM sbu WHERE status = 'Active' ORDER BY code").fetchall()
-        quick_projects = conn.execute(
-            "SELECT * FROM project WHERE status = 'Active' ORDER BY sbu_code, code").fetchall()
-        conn.close()
+        reg = get_registry(request.app.state.db_path)
         ctx.update(
-            sbus=sbus, quick_projects=quick_projects, page=page, current_sbu=current_sbu,
+            sbus=reg["sbus"], quick_projects=reg["projects"], page=page, current_sbu=current_sbu,
             message=request.query_params.get("message", ""),
             STATUSES=STATUSES, SLUGS=SLUGS,
             PRIORITIES=PRIORITIES, PRIORITY_SLUGS=PRIORITY_SLUGS)
         return templates.TemplateResponse(request, name, ctx)
 
     def task_meta(conn):
-        """Owners and project names for template rendering."""
-        owners = {r["id"]: r["name"] for r in conn.execute(
-            "SELECT id, name FROM person").fetchall()}
-        projects = {f"{r['sbu_code']}|{r['code']}": (r["name"] or r["code"]) for r in conn.execute(
-            "SELECT sbu_code, code, name FROM project").fetchall()}
-        sbu_names = {r["code"]: r["company_name"] for r in conn.execute(
-            "SELECT code, company_name FROM sbu").fetchall()}
-        return owners, projects, sbu_names
+        """Owners, project names and SBU names from the registry cache."""
+        reg = get_registry(app.state.db_path)
+        owners = {r["id"]: r["name"] for r in reg["people"]}
+        projects = {f"{r['sbu_code']}|{r['code']}": (r["name"] or r["code"]) for r in reg["projects"]}
+        return owners, projects, reg["sbu_names"]
 
     # ---------------- Login (C1) ----------------
 
@@ -228,51 +257,59 @@ def create_app(db_path=None):
     @app.get("/", response_class=HTMLResponse)
     def dashboard(request: Request):
         conn = connect(app.state.db_path)
-        data = dashboard_data(conn, today())
-        sbu_names = {r["code"]: r["company_name"] for r in conn.execute(
-            "SELECT code, company_name FROM sbu").fetchall()}
         t = today()
-        # extra home metrics
-        week_start = (t - timedelta(days=t.weekday())).isoformat()
-        completed_week = conn.execute(
-            "SELECT COUNT(*) c FROM task WHERE completed_at >= ? AND archived_at IS NULL",
-            (week_start,)).fetchone()["c"]
-        open_tasks = conn.execute(
-            "SELECT COUNT(*) c FROM task WHERE status != 'Completed' AND archived_at IS NULL").fetchone()["c"]
-        trend = {}
-        for i in range(6, -1, -1):
-            day = (t - timedelta(days=i)).isoformat()
-            trend[day] = conn.execute(
-                "SELECT COUNT(*) c FROM task WHERE completed_at LIKE ?",
-                (day + "%",)).fetchone()["c"]
-        projects = [dict(r) for r in conn.execute(
-            "SELECT * FROM project WHERE status = 'Active' ORDER BY sbu_code, code").fetchall()]
-        proj_progress = []
-        for p in projects:
-            total_n = conn.execute(
-                "SELECT COUNT(*) c FROM task WHERE project_code = ? AND archived_at IS NULL",
-                (p["code"],)).fetchone()["c"]
-            done_n = conn.execute(
-                "SELECT COUNT(*) c FROM task WHERE project_code = ? AND status = 'Completed' AND archived_at IS NULL",
-                (p["code"],)).fetchone()["c"]
-            proj_progress.append({"p": p, "total": total_n, "done": done_n})
-        # H3: focus = overdue first, then today, then tomorrow
-        due_tasks = [dict(r) for r in conn.execute(
-            "SELECT * FROM task WHERE archived_at IS NULL AND status != 'Completed' "
-            "AND due_date IS NOT NULL ORDER BY due_date, id").fetchall()]
         t_iso = t.isoformat()
         tom_iso = (t + timedelta(days=1)).isoformat()
-        focus = []
-        for r in due_tasks:
-            if r["due_date"] < t_iso:
-                focus.append({**r, "tag": "Overdue"})
-            elif r["due_date"] == t_iso:
-                focus.append({**r, "tag": "Today"})
-            elif r["due_date"] == tom_iso:
-                focus.append({**r, "tag": "Tomorrow"})
+        week_start = (t - timedelta(days=t.weekday())).isoformat()
+
+        tasks = [dict(r) for r in conn.execute(
+            "SELECT * FROM task WHERE archived_at IS NULL").fetchall()]
+        counts, totals = {}, {}
+        open_tasks = completed_week = overdue_n = 0
+        trend = {}
+        focus, blocked = [], []
+        for r in tasks:
+            counts.setdefault(r["sbu_code"], {})[r["status"]] = counts.setdefault(
+                r["sbu_code"], {}).get(r["status"], 0) + 1
+            totals[r["status"]] = totals.get(r["status"], 0) + 1
+            if r["status"] != "Completed":
+                open_tasks += 1
+            if r["completed_at"] and r["completed_at"] >= week_start:
+                completed_week += 1
+            if r["status"] == "Blocked":
+                blocked.append(r)
+            if r["status"] != "Completed" and r["due_date"]:
+                if r["due_date"] < t_iso:
+                    overdue_n += 1
+                    focus.append({**r, "tag": "Overdue"})
+                elif r["due_date"] == t_iso:
+                    focus.append({**r, "tag": "Today"})
+                elif r["due_date"] == tom_iso:
+                    focus.append({**r, "tag": "Tomorrow"})
+        for back in range(6, -1, -1):
+            day = (t - timedelta(days=back)).isoformat()
+            trend[day] = sum(1 for r in tasks if (r["completed_at"] or "").startswith(day))
         focus.sort(key=lambda x: {"Overdue": 0, "Today": 1, "Tomorrow": 2}[x["tag"]])
-        blocked = [t_ for t_ in data["escalations"] if t_["status"] == "Blocked"]
+
+        rows = [dict(r) for r in conn.execute(
+            "SELECT p.sbu_code, p.code, p.name, p.owner_person_id, p.status, "
+            "COALESCE(t.c, 0) AS c, COALESCE(t.d, 0) AS d "
+            "FROM project p LEFT JOIN ("
+            "  SELECT project_code, COUNT(*) c, "
+            "  SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END) d "
+            "  FROM task WHERE archived_at IS NULL GROUP BY project_code"
+            ") t ON t.project_code = p.code "
+            "WHERE p.status = 'Active' ORDER BY p.sbu_code, p.code").fetchall()]
+        proj_progress = [
+            {"p": {"sbu_code": r["sbu_code"], "code": r["code"], "name": r["name"],
+                   "owner_person_id": r["owner_person_id"], "status": r["status"]},
+             "total": r["c"], "done": r["d"]}
+            for r in rows]
+        sbu_names = get_registry(app.state.db_path)["sbu_names"]
         conn.close()
+
+        data = {"counts": counts, "totals": totals, "overdue": overdue_n,
+                "total": len(tasks), "escalations": blocked, "due_week": []}
         return render(request, "dashboard.html", {
             "data": data, "sbu_names": sbu_names, "today": t,
             "completed_week": completed_week, "open_tasks": open_tasks,
@@ -420,10 +457,8 @@ def create_app(db_path=None):
                 groups.append({"label": code, "kind": "project", "items": bucket})
         else:
             groups = [{"label": None, "kind": "flat", "items": rows}]
-        projects_all = [dict(r) for r in conn.execute(
-            "SELECT * FROM project WHERE status = 'Active' ORDER BY sbu_code, code").fetchall()]
-        sbus_all = [dict(r) for r in conn.execute(
-            "SELECT * FROM sbu WHERE status = 'Active' ORDER BY code").fetchall()]
+        projects_all = get_registry(app.state.db_path)["projects"]
+        sbus_all = get_registry(app.state.db_path)["sbus"]
         owners, projects, sbu_names = task_meta(conn)
         conn.close()
         return render(request, "tasks.html", {
@@ -437,23 +472,21 @@ def create_app(db_path=None):
     @app.get("/projects", response_class=HTMLResponse)
     def projects_index(request: Request):
         conn = connect(app.state.db_path)
+        t_iso = today().isoformat()
         projects = [dict(r) for r in conn.execute(
             "SELECT * FROM project WHERE status = 'Active' ORDER BY sbu_code, code").fetchall()]
+        stats = {r["project_code"]: (r["c"], r["d"] or 0, r["o"] or 0) for r in conn.execute(
+            "SELECT project_code, COUNT(*) c, "
+            "SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END) d, "
+            "SUM(CASE WHEN status != 'Completed' AND due_date IS NOT NULL "
+            "AND due_date < ? THEN 1 ELSE 0 END) o "
+            "FROM task WHERE archived_at IS NULL GROUP BY project_code",
+            (t_iso,)).fetchall()}
         cards = []
         for p in projects:
-            total_n = conn.execute(
-                "SELECT COUNT(*) c FROM task WHERE project_code = ? AND archived_at IS NULL",
-                (p["code"],)).fetchone()["c"]
-            done_n = conn.execute(
-                "SELECT COUNT(*) c FROM task WHERE project_code = ? AND status = 'Completed' AND archived_at IS NULL",
-                (p["code"],)).fetchone()["c"]
-            overdue_n = conn.execute(
-                "SELECT COUNT(*) c FROM task WHERE project_code = ? AND archived_at IS NULL "
-                "AND status != 'Completed' AND due_date IS NOT NULL AND due_date < ?",
-                (p["code"], today().isoformat())).fetchone()["c"]
+            total_n, done_n, overdue_n = stats.get(p["code"], (0, 0, 0))
             cards.append({"p": p, "total": total_n, "done": done_n, "overdue": overdue_n})
-        sbu_names = {r["code"]: r["company_name"] for r in conn.execute(
-            "SELECT code, company_name FROM sbu").fetchall()}
+        sbu_names = get_registry(app.state.db_path)["sbu_names"]
         conn.close()
         return render(request, "projects.html", {
             "cards": cards, "sbu_names": sbu_names,
@@ -582,15 +615,14 @@ def create_app(db_path=None):
             "AND due_date IS NOT NULL AND due_date < ?", (t.isoformat(),)).fetchone()["c"]
         projects = [dict(r) for r in conn.execute(
             "SELECT * FROM project WHERE status = 'Active' ORDER BY sbu_code, code").fetchall()]
-        proj_progress = []
-        for p in projects:
-            tn = conn.execute(
-                "SELECT COUNT(*) c FROM task WHERE project_code = ? AND archived_at IS NULL",
-                (p["code"],)).fetchone()["c"]
-            dn = conn.execute(
-                "SELECT COUNT(*) c FROM task WHERE project_code = ? AND status = 'Completed' AND archived_at IS NULL",
-                (p["code"],)).fetchone()["c"]
-            proj_progress.append({"p": p, "total": tn, "done": dn})
+        proj_counts = {r["project_code"]: (r["c"], r["d"] or 0) for r in conn.execute(
+            "SELECT project_code, COUNT(*) c, "
+            "SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END) d "
+            "FROM task WHERE archived_at IS NULL GROUP BY project_code").fetchall()}
+        proj_progress = [
+            {"p": p, "total": proj_counts.get(p["code"], (0, 0))[0],
+             "done": proj_counts.get(p["code"], (0, 0))[1]}
+            for p in projects]
         conn.close()
         max_n = max([x["n"] for x in trend] + [1])
         max_status = max([r["c"] for r in status_counts] + [1])
@@ -673,9 +705,9 @@ def create_app(db_path=None):
             "SELECT t.* FROM tag t JOIN task_tag tt ON tt.tag_id = t.id "
             "WHERE tt.task_id = ? ORDER BY t.name", (task_id,)).fetchall()]
         all_tags = [dict(r) for r in conn.execute("SELECT * FROM tag ORDER BY name").fetchall()]
-        people = [dict(r) for r in conn.execute("SELECT * FROM person ORDER BY name").fetchall()]
-        projects_list = [dict(r) for r in conn.execute(
-            "SELECT * FROM project WHERE status = 'Active' ORDER BY sbu_code, code").fetchall()]
+        reg = get_registry(app.state.db_path)
+        people = reg["people"]
+        projects_list = reg["projects"]
         owners, projects, sbu_names = task_meta(conn)
         conn.close()
         return render(request, "task_detail.html", {
@@ -733,6 +765,7 @@ def create_app(db_path=None):
                 (title, description, status, priority, owner, sbu_code, project_code,
                  due_date or None, start_date or None, completed, now_iso(), task_id))
         conn.close()
+        bust_registry(app.state.db_path)
         return redirect_with(back, "Task saved.")
 
     @app.post("/api/tasks/{task_id}/checklist")
@@ -890,11 +923,9 @@ def create_app(db_path=None):
         q += " ORDER BY due_date IS NULL, due_date, id"
         tasks = [dict(r) for r in conn.execute(q, args).fetchall()]
 
-        projects = [dict(r) for r in conn.execute(
-            "SELECT * FROM project WHERE sbu_code = ? AND status = 'Active' ORDER BY code",
-            (sbu_code,)).fetchall()]
-        people = [dict(r) for r in conn.execute(
-            "SELECT * FROM person ORDER BY name").fetchall()]
+        reg = get_registry(app.state.db_path)
+        projects = [p for p in reg["projects"] if p["sbu_code"] == sbu_code]
+        people = reg["people"]
         conn.close()
 
         columns = {s: [t for t in tasks if t["status"] == s] for s in STATUSES}
@@ -921,6 +952,7 @@ def create_app(db_path=None):
             return redirect_with("/tasks", "Project not found — add it in Registries first.")
         task_id = create_task(conn, sbu_code, project_code, title.strip())
         conn.close()
+        bust_registry(app.state.db_path)
         return redirect_with("/task/" + task_id, f"Task {task_id} created.")
 
     @app.post("/api/tasks/{task_id}/delete")
@@ -972,6 +1004,7 @@ def create_app(db_path=None):
                 "UPDATE task SET owner_person_id = ?, due_date = ? WHERE id = ?",
                 (owner, due_date, task_id))
         conn.close()
+        bust_registry(app.state.db_path)
         return redirect_with(back, f"Task {task_id} added.")
 
     class TaskPatch(BaseModel):
@@ -1075,6 +1108,7 @@ def create_app(db_path=None):
             conn.close()
             return redirect_with("/registries", f"SBU code {code} already exists.")
         conn.close()
+        bust_registry(app.state.db_path)
         return redirect_with("/registries", f"SBU {code} added — its board is now in the sidebar.")
 
     @app.post("/api/sbu/{code}/edit")
@@ -1087,6 +1121,7 @@ def create_app(db_path=None):
                 "UPDATE sbu SET company_name = ?, lead_person_id = ?, status = ? WHERE code = ?",
                 (company_name, lead, status, code))
         conn.close()
+        bust_registry(app.state.db_path)
         return redirect_with("/registries", f"SBU {code} updated.")
 
     @app.post("/api/project")
@@ -1106,6 +1141,7 @@ def create_app(db_path=None):
             conn.close()
             return redirect_with("/registries", f"Project {sbu_code}-{code} already exists (or SBU {sbu_code} does not exist).")
         conn.close()
+        bust_registry(app.state.db_path)
         return redirect_with("/registries", f"Project {sbu_code}-{code} added.")
 
     @app.post("/api/project/{sbu_code}/{code}/edit")
@@ -1119,6 +1155,7 @@ def create_app(db_path=None):
                 "WHERE sbu_code = ? AND code = ?",
                 (name, owner, status, sbu_code, code))
         conn.close()
+        bust_registry(app.state.db_path)
         return redirect_with("/registries", f"Project {sbu_code}-{code} updated.")
 
     @app.post("/api/project/{sbu_code}/{code}/delete")
@@ -1141,6 +1178,7 @@ def create_app(db_path=None):
                 "DELETE FROM project WHERE sbu_code = ? AND code = ?",
                 (sbu_code, code))
         conn.close()
+        bust_registry(app.state.db_path)
         return redirect_with("/registries", f"Project {sbu_code}-{code} deleted.")
 
     @app.post("/api/person")
@@ -1152,6 +1190,7 @@ def create_app(db_path=None):
                 "INSERT INTO person (name, role, sbu_code, contact) VALUES (?, ?, ?, ?)",
                 (name, role, sbu_code or None, contact))
         conn.close()
+        bust_registry(app.state.db_path)
         return redirect_with("/registries", f"Person {name} added.")
 
     @app.post("/api/person/{person_id}/edit")
@@ -1163,6 +1202,7 @@ def create_app(db_path=None):
                 "UPDATE person SET name = ?, role = ?, sbu_code = ?, contact = ? WHERE id = ?",
                 (name, role, sbu_code or None, contact, person_id))
         conn.close()
+        bust_registry(app.state.db_path)
         return redirect_with("/registries", f"Person {name} updated.")
 
     # ---------------- Waiting on Others ----------------
@@ -1179,10 +1219,8 @@ def create_app(db_path=None):
             "ORDER BY w.chase_date IS NULL, w.chase_date, w.id").fetchall()]
         tasks = [dict(r) for r in conn.execute(
             "SELECT id, title FROM task WHERE archived_at IS NULL ORDER BY id").fetchall()]
-        people = [dict(r) for r in conn.execute(
-            "SELECT * FROM person ORDER BY name").fetchall()]
-        projects = [dict(r) for r in conn.execute(
-            "SELECT * FROM project WHERE status = 'Active' ORDER BY sbu_code, code").fetchall()]
+        people = get_registry(app.state.db_path)["people"]
+        projects = get_registry(app.state.db_path)["projects"]
         conn.close()
         return render(request, "waiting.html", {
             "rows": rows, "tasks": tasks, "people": people, "projects": projects,
@@ -1228,6 +1266,7 @@ def create_app(db_path=None):
                 "VALUES (?, ?, ?, ?)",
                 (task_id, person_id, asked_date or None, chase_date or None))
         conn.close()
+        bust_registry(app.state.db_path)
         return redirect_with(
             "/waiting",
             f"Now waiting on {name} for {task_id} — chase by {chase_date or '—'}.")
@@ -1249,10 +1288,9 @@ def create_app(db_path=None):
         conn = connect(app.state.db_path)
         idea_rows = [dict(r) for r in conn.execute(
             "SELECT * FROM idea ORDER BY promoted_task_id IS NOT NULL, created_at DESC, id DESC").fetchall()]
-        sbus = [dict(r) for r in conn.execute(
-            "SELECT * FROM sbu WHERE status = 'Active' ORDER BY code").fetchall()]
-        projects = [dict(r) for r in conn.execute(
-            "SELECT * FROM project WHERE status = 'Active' ORDER BY sbu_code, code").fetchall()]
+        reg = get_registry(app.state.db_path)
+        sbus = reg["sbus"]
+        projects = reg["projects"]
         conn.close()
         return render(request, "ideas.html", {
             "ideas": idea_rows, "sbus": sbus, "projects": projects,
