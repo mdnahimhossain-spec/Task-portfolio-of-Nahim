@@ -52,8 +52,9 @@ a new SBU gets a board and dashboard counts.
 
 ## Database (Supabase)
 
-The app stores everything in a **Supabase PostgreSQL database**, shared by the
-local app and the deployed site — type once, see it everywhere.
+The app stores everything in a **Supabase PostgreSQL database** (Mumbai region,
+`task-manager-bd` project), shared by the local app and the deployed site —
+type once, see it everywhere.
 
 - Connection: `DATABASE_URL` environment variable (never committed — `run.bat`
   and `.env` are in `.gitignore`; on Vercel it lives in Project Settings →
