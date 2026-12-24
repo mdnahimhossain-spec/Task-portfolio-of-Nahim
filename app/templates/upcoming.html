@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Upcoming{% endblock %}
+{% block content %}
+<h1 class="page-title">Upcoming</h1>
+<p class="page-sub">Everything due after today, grouped by date.</p>
+
+{% if groups %}
+{% for day, tasks in groups.items() %}
+<section class="block">
+  <h2>{{ day }} <span class="chip chip-pending">{{ tasks|length }}</span></h2>
+  <ul class="plain-list">
+    {% for t in tasks %}
+    <li>
+      <div class="row-line">
+        <span class="chip chip-{{ SLUGS[t.status] }}">{{ t.status }}</span>
+        <span class="chip chip-prio-{{ PRIORITY_SLUGS.get(t.priority, 'none') }}">{{ t.priority }}</span>
+        <a href="/task/{{ t.id }}"><strong class="mono">{{ t.id }}</strong> {{ t.title or '(no title)' }}</a>
+      </div>
+      <div class="helper">{{ projects.get(t.sbu_code + '|' + t.project_code, t.project_code) }} · {{ owners.get(t.owner_person_id, '') }}</div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% else %}
+<p class="helper">Nothing scheduled in the future. Add a due date to a task and it will appear here.</p>
+{% endif %}
+{% endblock %}
