@@ -13,7 +13,7 @@ from typing import List
 from urllib.parse import urlencode, quote
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -101,7 +101,9 @@ class AuthGate(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
         pw = os.environ.get("ACCESS_PASSWORD", "")
         path = request.url.path
-        if pw and path != "/login" and not path.startswith("/static"):
+        if pw and path != "/login" and path != "/sw.js" \
+                and path != "/manifest.webmanifest" \
+                and not path.startswith("/static"):
             if not _auth_ok(request):
                 return RedirectResponse(
                     "/login?next=" + quote(path), status_code=302)
@@ -207,6 +209,19 @@ def create_app(db_path=None):
         resp = RedirectResponse("/login", status_code=302)
         resp.delete_cookie("tm_auth")
         return resp
+
+    # ---------------- PWA service worker (root scope) ----------------
+
+    @app.get("/sw.js")
+    def sw_js():
+        return FileResponse(
+            BASE / "static" / "sw.js", media_type="application/javascript")
+
+    @app.get("/manifest.webmanifest")
+    def manifest():
+        return FileResponse(
+            BASE / "static" / "manifest.webmanifest",
+            media_type="application/manifest+json")
 
     # ---------------- Master Dashboard ----------------
 
