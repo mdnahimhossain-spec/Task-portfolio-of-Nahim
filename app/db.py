@@ -1,19 +1,34 @@
-"""SQLite database layer. Schema follows the Miro spec (SKILL.md)."""
+"""Database layer.
+
+Two backends behind one interface:
+  - PostgreSQL (Supabase) when the target is a postgres:// DSN
+  - SQLite otherwise (local file, used by the test suite)
+
+All callers keep using conn.execute(sql, args) with "?" placeholders and
+"INSERT OR IGNORE"; the Postgres adapter translates them on the fly.
+"""
+import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+try:
+    import psycopg2
+    from psycopg2.extras import RealDictCursor
+    HAS_PSYCOPG = True
+except ImportError:  # pragma: no cover
+    HAS_PSYCOPG = False
+
 # Bangladesh Standard Time: fixed UTC+6, no DST.
 BDT = timezone(timedelta(hours=6))
 
-SCHEMA = """
+SCHEMA_SQLITE = """
 CREATE TABLE IF NOT EXISTS sbu (
     code TEXT PRIMARY KEY,
     company_name TEXT NOT NULL DEFAULT '',
     lead_person_id INTEGER,
     status TEXT NOT NULL DEFAULT 'Active'
 );
-
 CREATE TABLE IF NOT EXISTS project (
     sbu_code TEXT NOT NULL REFERENCES sbu(code),
     code TEXT NOT NULL,
@@ -22,7 +37,6 @@ CREATE TABLE IF NOT EXISTS project (
     status TEXT NOT NULL DEFAULT 'Active',
     PRIMARY KEY (sbu_code, code)
 );
-
 CREATE TABLE IF NOT EXISTS person (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -30,14 +44,12 @@ CREATE TABLE IF NOT EXISTS person (
     sbu_code TEXT,
     contact TEXT NOT NULL DEFAULT ''
 );
-
 CREATE TABLE IF NOT EXISTS task_counter (
     sbu_code TEXT NOT NULL,
     project_code TEXT NOT NULL,
     next_number INTEGER NOT NULL,
     PRIMARY KEY (sbu_code, project_code)
 );
-
 CREATE TABLE IF NOT EXISTS task (
     id TEXT PRIMARY KEY,
     sbu_code TEXT NOT NULL,
@@ -51,7 +63,6 @@ CREATE TABLE IF NOT EXISTS task (
     completed_at TEXT,
     archived_at TEXT
 );
-
 CREATE TABLE IF NOT EXISTS waiting_on (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     task_id TEXT NOT NULL REFERENCES task(id) ON DELETE CASCADE,
@@ -60,7 +71,6 @@ CREATE TABLE IF NOT EXISTS waiting_on (
     chase_date TEXT,
     resolved_at TEXT
 );
-
 CREATE TABLE IF NOT EXISTS idea (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL DEFAULT '',
@@ -69,7 +79,6 @@ CREATE TABLE IF NOT EXISTS idea (
     created_at TEXT NOT NULL,
     promoted_task_id TEXT
 );
-
 CREATE TABLE IF NOT EXISTS weekly_review (
     week_start TEXT PRIMARY KEY,
     done TEXT NOT NULL DEFAULT '',
@@ -79,21 +88,118 @@ CREATE TABLE IF NOT EXISTS weekly_review (
 );
 """
 
+SCHEMA_PG = SCHEMA_SQLITE.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY")
 
-def connect(db_path):
-    conn = sqlite3.connect(db_path)
+
+def is_pg(target):
+    return isinstance(target, str) and target.startswith("postgres")
+
+
+# ---------------- Postgres adapter ----------------
+
+class PgCursor:
+    """Cursor wrapper that translates SQLite-flavoured SQL on the fly."""
+
+    def __init__(self, cur):
+        self._cur = cur
+
+    @staticmethod
+    def translate(sql):
+        s = sql.replace("?", "%s")
+        if "INSERT OR IGNORE INTO" in s:
+            s = s.replace("INSERT OR IGNORE INTO", "INSERT INTO").rstrip().rstrip(";")
+            s += " ON CONFLICT DO NOTHING"
+        return s
+
+    def execute(self, sql, args=()):
+        self._cur.execute(self.translate(sql), args)
+        return self
+
+    def fetchone(self):
+        return self._cur.fetchone()
+
+    def fetchall(self):
+        return self._cur.fetchall()
+
+    @property
+    def rowcount(self):
+        return self._cur.rowcount
+
+
+class PgConn:
+    backend = "pg"
+
+    def __init__(self, dsn):
+        if not HAS_PSYCOPG:
+            raise RuntimeError("psycopg2 is not installed — run: pip install psycopg2-binary")
+        self._conn = psycopg2.connect(
+            dsn, connect_timeout=15, sslmode="require")
+
+    def execute(self, sql, args=()):
+        return PgCursor(self._conn.cursor(cursor_factory=RealDictCursor)).execute(sql, args)
+
+    def cursor(self):
+        return PgCursor(self._conn.cursor(cursor_factory=RealDictCursor))
+
+    def commit(self):
+        self._conn.commit()
+
+    def rollback(self):
+        self._conn.rollback()
+
+    def close(self):
+        self._conn.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if exc_type is None:
+            self._conn.commit()
+        else:
+            self._conn.rollback()
+        return False
+
+
+# ---------------- shared API ----------------
+
+def connect(target):
+    if is_pg(target):
+        return PgConn(target)
+    conn = sqlite3.connect(target)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
 
-def init_db(db_path):
-    path = Path(db_path)
+def init_db(target):
+    if is_pg(target):
+        conn = connect(target)
+        for stmt in SCHEMA_PG.split(";"):
+            stmt = stmt.strip()
+            if stmt:
+                conn.execute(stmt)
+        conn.commit()
+        conn.close()
+        return
+    path = Path(target)
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = connect(db_path)
-    conn.executescript(SCHEMA)
+    conn = connect(target)
+    conn.executescript(SCHEMA_SQLITE)
     conn.commit()
     conn.close()
+
+
+def insert_person_get_id(conn, name):
+    """Insert a person and return the new id, on either backend."""
+    if getattr(conn, "backend", "") == "pg":
+        with conn:
+            cur = conn.execute(
+                "INSERT INTO person (name) VALUES (?) RETURNING id", (name,))
+            return cur.fetchone()["id"]
+    with conn:
+        cur = conn.execute("INSERT INTO person (name) VALUES (?)", (name,))
+        return cur.lastrowid
 
 
 def now_iso():
