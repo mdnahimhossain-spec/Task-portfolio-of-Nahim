@@ -5,7 +5,7 @@ Run: python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 """
 import os
 import sqlite3
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -15,20 +15,42 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from .db import connect, init_db, now_iso, today, current_monday, insert_person_get_id
+from .db import connect, init_db, now_iso, today, current_monday, insert_person_get_id, BDT
 from .queries import dashboard_data, group_by_month, month_label
 from .seed import seed
 
 BASE = Path(__file__).resolve().parent
 STATUSES = ["Completed", "In Progress", "In Review", "Pending", "Blocked"]
+PRIORITIES = ["Urgent", "High", "Medium", "Low", "None"]
+PRIORITY_ORDER = {p: i for i, p in enumerate(PRIORITIES)}
 SLUGS = {
     "Pending": "pending", "In Progress": "in-progress", "In Review": "in-review",
     "Completed": "completed", "Blocked": "blocked",
 }
+PRIORITY_SLUGS = {
+    "Urgent": "urgent", "High": "high", "Medium": "medium", "Low": "low", "None": "none",
+}
+
+
+def _prio_key(t):
+    return PRIORITY_ORDER.get(t.get("priority", "None"), len(PRIORITIES))
+
+
+def _due_key(t):
+    return t.get("due_date") or "9999-99-99"
 
 
 def redirect_with(url, message):
     return RedirectResponse(url + "?" + urlencode({"message": message}), status_code=303)
+
+
+def greeting():
+    hour = datetime.now(BDT).hour
+    if hour < 12:
+        return "Good morning"
+    if hour < 17:
+        return "Good afternoon"
+    return "Good evening"
 
 
 def create_task(conn, sbu_code, project_code, title="", description=""):
@@ -78,12 +100,25 @@ def create_app(db_path=None):
         conn = connect(request.app.state.db_path)
         sbus = conn.execute(
             "SELECT * FROM sbu WHERE status = 'Active' ORDER BY code").fetchall()
+        quick_projects = conn.execute(
+            "SELECT * FROM project WHERE status = 'Active' ORDER BY sbu_code, code").fetchall()
         conn.close()
         ctx.update(
-            sbus=sbus, page=page, current_sbu=current_sbu,
+            sbus=sbus, quick_projects=quick_projects, page=page, current_sbu=current_sbu,
             message=request.query_params.get("message", ""),
-            STATUSES=STATUSES, SLUGS=SLUGS)
+            STATUSES=STATUSES, SLUGS=SLUGS,
+            PRIORITIES=PRIORITIES, PRIORITY_SLUGS=PRIORITY_SLUGS)
         return templates.TemplateResponse(request, name, ctx)
+
+    def task_meta(conn):
+        """Owners and project names for template rendering."""
+        owners = {r["id"]: r["name"] for r in conn.execute(
+            "SELECT id, name FROM person").fetchall()}
+        projects = {f"{r['sbu_code']}|{r['code']}": (r["name"] or r["code"]) for r in conn.execute(
+            "SELECT sbu_code, code, name FROM project").fetchall()}
+        sbu_names = {r["code"]: r["company_name"] for r in conn.execute(
+            "SELECT code, company_name FROM sbu").fetchall()}
+        return owners, projects, sbu_names
 
     # ---------------- Master Dashboard ----------------
 
@@ -93,10 +128,411 @@ def create_app(db_path=None):
         data = dashboard_data(conn, today())
         sbu_names = {r["code"]: r["company_name"] for r in conn.execute(
             "SELECT code, company_name FROM sbu").fetchall()}
+        t = today()
+        # extra home metrics
+        week_start = (t - timedelta(days=t.weekday())).isoformat()
+        completed_week = conn.execute(
+            "SELECT COUNT(*) c FROM task WHERE completed_at >= ? AND archived_at IS NULL",
+            (week_start,)).fetchone()["c"]
+        open_tasks = conn.execute(
+            "SELECT COUNT(*) c FROM task WHERE status != 'Completed' AND archived_at IS NULL").fetchone()["c"]
+        trend = {}
+        for i in range(6, -1, -1):
+            day = (t - timedelta(days=i)).isoformat()
+            trend[day] = conn.execute(
+                "SELECT COUNT(*) c FROM task WHERE completed_at LIKE ?",
+                (day + "%",)).fetchone()["c"]
+        projects = [dict(r) for r in conn.execute(
+            "SELECT * FROM project WHERE status = 'Active' ORDER BY sbu_code, code").fetchall()]
+        proj_progress = []
+        for p in projects:
+            total_n = conn.execute(
+                "SELECT COUNT(*) c FROM task WHERE project_code = ? AND archived_at IS NULL",
+                (p["code"],)).fetchone()["c"]
+            done_n = conn.execute(
+                "SELECT COUNT(*) c FROM task WHERE project_code = ? AND status = 'Completed' AND archived_at IS NULL",
+                (p["code"],)).fetchone()["c"]
+            proj_progress.append({"p": p, "total": total_n, "done": done_n})
         conn.close()
-        return render(request, "dashboard.html",
-                      {"data": data, "sbu_names": sbu_names, "today": today()},
-                      "dashboard")
+        return render(request, "dashboard.html", {
+            "data": data, "sbu_names": sbu_names, "today": t,
+            "completed_week": completed_week, "open_tasks": open_tasks,
+            "trend": trend, "proj_progress": proj_progress,
+            "greeting": greeting(),
+        }, "dashboard")
+
+    # ---------------- ClickUp-style views (shared task records) ----------------
+
+    @app.get("/today", response_class=HTMLResponse)
+    def today_view(request: Request):
+        conn = connect(app.state.db_path)
+        t = today().isoformat()
+        overdue = [dict(r) for r in conn.execute(
+            "SELECT * FROM task WHERE archived_at IS NULL AND status != 'Completed' "
+            "AND due_date IS NOT NULL AND due_date < ? ORDER BY due_date, id", (t,)).fetchall()]
+        due_today = [dict(r) for r in conn.execute(
+            "SELECT * FROM task WHERE archived_at IS NULL AND status != 'Completed' "
+            "AND due_date = ? ORDER BY id", (t,)).fetchall()]
+        done_today = [dict(r) for r in conn.execute(
+            "SELECT * FROM task WHERE archived_at IS NULL AND completed_at LIKE ? ORDER BY id",
+            (t + "%",)).fetchall()]
+        owners, projects, sbu_names = task_meta(conn)
+        conn.close()
+        return render(request, "today.html", {
+            "overdue": overdue, "due_today": due_today, "done_today": done_today,
+            "owners": owners, "projects": projects, "sbu_names": sbu_names,
+            "today": t,
+        }, "today")
+
+    @app.get("/upcoming", response_class=HTMLResponse)
+    def upcoming_view(request: Request):
+        conn = connect(app.state.db_path)
+        t = today().isoformat()
+        rows = [dict(r) for r in conn.execute(
+            "SELECT * FROM task WHERE archived_at IS NULL AND status != 'Completed' "
+            "AND due_date IS NOT NULL AND due_date > ? ORDER BY due_date, id", (t,)).fetchall()]
+        owners, projects, sbu_names = task_meta(conn)
+        conn.close()
+        groups = {}
+        for r in rows:
+            groups.setdefault(r["due_date"], []).append(r)
+        return render(request, "upcoming.html", {
+            "groups": groups, "owners": owners, "projects": projects,
+            "sbu_names": sbu_names, "today": t,
+        }, "upcoming")
+
+    @app.get("/calendar", response_class=HTMLResponse)
+    def calendar_view(request: Request):
+        import calendar as cal_mod
+        year, month = today().year, today().month
+        ym = request.query_params.get("month", "")
+        if ym and len(ym.split("-")) == 2:
+            try:
+                year, month = (int(x) for x in ym.split("-"))
+            except ValueError:
+                pass
+        conn = connect(app.state.db_path)
+        rows = [dict(r) for r in conn.execute(
+            "SELECT * FROM task WHERE archived_at IS NULL AND due_date IS NOT NULL "
+            "AND due_date LIKE ?", (f"{year:04d}-{month:02d}-%",)).fetchall()]
+        by_day = {}
+        for r in rows:
+            by_day.setdefault(r["due_date"], []).append(r)
+        owners, projects, sbu_names = task_meta(conn)
+        conn.close()
+        cal = cal_mod.Calendar(firstweekday=6)  # Saturday-first weeks
+        weeks = [w for w in cal.monthdatescalendar(year, month)]
+        prev_m, prev_y = (month - 1, year) if month > 1 else (12, year - 1)
+        next_m, next_y = (month + 1, year) if month < 12 else (1, year + 1)
+        month_label = datetime(year, month, 1).strftime("%B %Y")
+        return render(request, "calendar.html", {
+            "weeks": weeks, "by_day": by_day, "year": year, "month": month,
+            "month_label": month_label, "today": today().isoformat(),
+            "prev": f"{prev_y:04d}-{prev_m:02d}", "next": f"{next_y:04d}-{next_m:02d}",
+            "owners": owners, "projects": projects, "sbu_names": sbu_names,
+        }, "calendar")
+
+    @app.get("/tasks", response_class=HTMLResponse)
+    def tasks_list(request: Request):
+        conn = connect(app.state.db_path)
+        q = request.query_params.get("q", "").strip()
+        status_f = request.query_params.get("status", "").strip()
+        proj_f = request.query_params.get("project", "").strip()
+        sbu_f = request.query_params.get("sbu", "").strip()
+        prio_f = request.query_params.get("priority", "").strip()
+        sort = request.query_params.get("sort", "due")
+        order = request.query_params.get("order", "asc")
+        sql = "SELECT * FROM task WHERE archived_at IS NULL"
+        args = []
+        if q:
+            sql += " AND (title LIKE ? OR id LIKE ?)"
+            args += [f"%{q}%", f"%{q}%"]
+        if status_f:
+            sql += " AND status = ?"
+            args.append(status_f)
+        if proj_f:
+            sql += " AND project_code = ?"
+            args.append(proj_f)
+        if sbu_f:
+            sql += " AND sbu_code = ?"
+            args.append(sbu_f)
+        if prio_f:
+            sql += " AND priority = ?"
+            args.append(prio_f)
+        sql += " ORDER BY due_date IS NULL, due_date, id"
+        rows = [dict(r) for r in conn.execute(sql, args).fetchall()]
+        if sort == "priority":
+            rows.sort(key=lambda t: (_prio_key(t), _due_key(t), t["id"]))
+        elif sort == "created":
+            rows.sort(key=lambda t: (t["created_at"] or "", t["id"]))
+        elif sort == "title":
+            rows.sort(key=lambda t: (t["title"].lower(), t["id"]))
+        if order == "desc":
+            rows.reverse()
+        projects_all = [dict(r) for r in conn.execute(
+            "SELECT * FROM project WHERE status = 'Active' ORDER BY sbu_code, code").fetchall()]
+        sbus_all = [dict(r) for r in conn.execute(
+            "SELECT * FROM sbu WHERE status = 'Active' ORDER BY code").fetchall()]
+        owners, projects, sbu_names = task_meta(conn)
+        conn.close()
+        return render(request, "tasks.html", {
+            "tasks": rows, "projects_all": projects_all, "sbus_all": sbus_all,
+            "owners": owners, "projects": projects, "sbu_names": sbu_names,
+            "q": q, "status_f": status_f, "proj_f": proj_f, "sbu_f": sbu_f,
+            "prio_f": prio_f, "sort": sort, "order": order, "today": today().isoformat(),
+        }, "tasks")
+
+    @app.get("/projects", response_class=HTMLResponse)
+    def projects_index(request: Request):
+        conn = connect(app.state.db_path)
+        projects = [dict(r) for r in conn.execute(
+            "SELECT * FROM project WHERE status = 'Active' ORDER BY sbu_code, code").fetchall()]
+        cards = []
+        for p in projects:
+            total_n = conn.execute(
+                "SELECT COUNT(*) c FROM task WHERE project_code = ? AND archived_at IS NULL",
+                (p["code"],)).fetchone()["c"]
+            done_n = conn.execute(
+                "SELECT COUNT(*) c FROM task WHERE project_code = ? AND status = 'Completed' AND archived_at IS NULL",
+                (p["code"],)).fetchone()["c"]
+            overdue_n = conn.execute(
+                "SELECT COUNT(*) c FROM task WHERE project_code = ? AND archived_at IS NULL "
+                "AND status != 'Completed' AND due_date IS NOT NULL AND due_date < ?",
+                (p["code"], today().isoformat())).fetchone()["c"]
+            cards.append({"p": p, "total": total_n, "done": done_n, "overdue": overdue_n})
+        sbu_names = {r["code"]: r["company_name"] for r in conn.execute(
+            "SELECT code, company_name FROM sbu").fetchall()}
+        conn.close()
+        return render(request, "projects.html", {
+            "cards": cards, "sbu_names": sbu_names,
+        }, "projects")
+
+    @app.get("/search", response_class=HTMLResponse)
+    def search_view(request: Request):
+        q = request.query_params.get("q", "").strip()
+        results = {"tasks": [], "projects": [], "notes": []}
+        if q:
+            conn = connect(app.state.db_path)
+            results["tasks"] = [dict(r) for r in conn.execute(
+                "SELECT * FROM task WHERE archived_at IS NULL AND (title LIKE ? OR id LIKE ?) "
+                "ORDER BY due_date IS NULL, due_date, id LIMIT 50", (f"%{q}%", f"%{q}%")).fetchall()]
+            results["projects"] = [dict(r) for r in conn.execute(
+                "SELECT * FROM project WHERE name LIKE ? OR code LIKE ? ORDER BY sbu_code, code LIMIT 20",
+                (f"%{q}%", f"%{q}%")).fetchall()]
+            results["notes"] = [dict(r) for r in conn.execute(
+                "SELECT * FROM note WHERE title LIKE ? OR content LIKE ? ORDER BY updated_at DESC LIMIT 20",
+                (f"%{q}%", f"%{q}%")).fetchall()]
+            owners, projects, sbu_names = task_meta(conn)
+            conn.close()
+        else:
+            owners, projects, sbu_names = {}, {}, {}
+        return render(request, "search.html", {
+            "q": q, "results": results, "owners": owners, "projects": projects,
+            "sbu_names": sbu_names,
+        }, "search")
+
+    # ---------------- Task detail ----------------
+
+    @app.get("/task/{task_id}", response_class=HTMLResponse)
+    def task_detail(request: Request, task_id: str):
+        conn = connect(app.state.db_path)
+        task = conn.execute("SELECT * FROM task WHERE id = ?", (task_id,)).fetchone()
+        if task is None:
+            conn.close()
+            raise HTTPException(404, "Task not found — it may have been deleted.")
+        task = dict(task)
+        checklists = [dict(r) for r in conn.execute(
+            "SELECT * FROM checklist_item WHERE task_id = ? ORDER BY sort_order, id", (task_id,)).fetchall()]
+        comments = [dict(r) for r in conn.execute(
+            "SELECT * FROM comment WHERE task_id = ? ORDER BY id", (task_id,)).fetchall()]
+        tag_rows = [dict(r) for r in conn.execute(
+            "SELECT t.* FROM tag t JOIN task_tag tt ON tt.tag_id = t.id "
+            "WHERE tt.task_id = ? ORDER BY t.name", (task_id,)).fetchall()]
+        all_tags = [dict(r) for r in conn.execute("SELECT * FROM tag ORDER BY name").fetchall()]
+        people = [dict(r) for r in conn.execute("SELECT * FROM person ORDER BY name").fetchall()]
+        projects_list = [dict(r) for r in conn.execute(
+            "SELECT * FROM project WHERE status = 'Active' ORDER BY sbu_code, code").fetchall()]
+        owners, projects, sbu_names = task_meta(conn)
+        conn.close()
+        return render(request, "task_detail.html", {
+            "task": task, "checklists": checklists, "comments": comments,
+            "tags": tag_rows, "all_tags": all_tags, "people": people,
+            "projects_list": projects_list, "owners": owners, "projects": projects,
+            "sbu_names": sbu_names, "today": today().isoformat(),
+        }, "task-detail")
+
+    @app.post("/api/tasks/{task_id}/edit")
+    def edit_task_form(task_id: str, title: str = Form(""), description: str = Form(""),
+                       status: str = Form(...), priority: str = Form("None"),
+                       owner_name: str = Form(""), project_key: str = Form(...),
+                       due_date: str = Form(""), start_date: str = Form("")):
+        conn = connect(app.state.db_path)
+        task = conn.execute("SELECT * FROM task WHERE id = ?", (task_id,)).fetchone()
+        if task is None:
+            conn.close()
+            raise HTTPException(404, "Task not found")
+        back = "/task/" + task_id
+        if status not in STATUSES:
+            conn.close()
+            return redirect_with(back, f"Invalid status. Use one of: {', '.join(STATUSES)}")
+        if priority not in PRIORITIES:
+            conn.close()
+            return redirect_with(back, "Invalid priority.")
+        sbu_code, project_code = project_key.split("|", 1) if "|" in project_key else (None, None)
+        if not sbu_code or conn.execute(
+                "SELECT 1 FROM project WHERE sbu_code = ? AND code = ?",
+                (sbu_code, project_code)).fetchone() is None:
+            conn.close()
+            return redirect_with(back, "Project not found — add it in Registries first.")
+        owner = None
+        if owner_name.strip():
+            row = conn.execute(
+                "SELECT id FROM person WHERE lower(name) = lower(?)",
+                (owner_name.strip(),)).fetchone()
+            owner = row["id"] if row else insert_person_get_id(conn, owner_name.strip())
+        for field, val in [("due_date", due_date), ("start_date", start_date)]:
+            if val.strip():
+                try:
+                    date.fromisoformat(val)
+                except ValueError:
+                    conn.close()
+                    return redirect_with(back, f"{field} must be in YYYY-MM-DD format.")
+        completed = None
+        if status == "Completed" and task["status"] != "Completed":
+            completed = now_iso()
+        with conn:
+            conn.execute(
+                "UPDATE task SET title = ?, description = ?, status = ?, priority = ?, "
+                "owner_person_id = ?, sbu_code = ?, project_code = ?, due_date = ?, "
+                "start_date = ?, completed_at = COALESCE(?, completed_at), updated_at = ? "
+                "WHERE id = ?",
+                (title, description, status, priority, owner, sbu_code, project_code,
+                 due_date or None, start_date or None, completed, now_iso(), task_id))
+        conn.close()
+        return redirect_with(back, "Task saved.")
+
+    @app.post("/api/tasks/{task_id}/checklist")
+    def add_checklist(task_id: str, title: str = Form(...)):
+        conn = connect(app.state.db_path)
+        n = conn.execute(
+            "SELECT COALESCE(MAX(sort_order), 0) m FROM checklist_item WHERE task_id = ?",
+            (task_id,)).fetchone()["m"]
+        with conn:
+            conn.execute(
+                "INSERT INTO checklist_item (task_id, title, is_completed, sort_order) "
+                "VALUES (?, ?, 0, ?)", (task_id, title, n + 1))
+        conn.close()
+        return redirect_with("/task/" + task_id, "Checklist item added.")
+
+    @app.post("/api/checklist/{item_id}/toggle")
+    def toggle_checklist(item_id: int):
+        conn = connect(app.state.db_path)
+        row = conn.execute(
+            "SELECT * FROM checklist_item WHERE id = ?", (item_id,)).fetchone()
+        if row is None:
+            conn.close()
+            raise HTTPException(404, "Checklist item not found")
+        with conn:
+            conn.execute(
+                "UPDATE checklist_item SET is_completed = ? WHERE id = ?",
+                (0 if row["is_completed"] else 1, item_id))
+        conn.close()
+        return redirect_with("/task/" + row["task_id"], "Checklist updated.")
+
+    @app.post("/api/checklist/{item_id}/delete")
+    def delete_checklist(item_id: int):
+        conn = connect(app.state.db_path)
+        row = conn.execute(
+            "SELECT task_id FROM checklist_item WHERE id = ?", (item_id,)).fetchone()
+        if row is None:
+            conn.close()
+            raise HTTPException(404, "Checklist item not found")
+        with conn:
+            conn.execute("DELETE FROM checklist_item WHERE id = ?", (item_id,))
+        conn.close()
+        return redirect_with("/task/" + row["task_id"], "Checklist item removed.")
+
+    @app.post("/api/tasks/{task_id}/comments")
+    def add_comment(task_id: str, body: str = Form(...)):
+        conn = connect(app.state.db_path)
+        with conn:
+            conn.execute(
+                "INSERT INTO comment (task_id, body, created_at) VALUES (?, ?, ?)",
+                (task_id, body, now_iso()))
+        conn.close()
+        return redirect_with("/task/" + task_id, "Comment added.")
+
+    @app.post("/api/tasks/{task_id}/tags")
+    def add_tag(task_id: str, name: str = Form(...), color: str = Form("#7C5CD6")):
+        conn = connect(app.state.db_path)
+        name = name.strip()
+        if not name:
+            conn.close()
+            return redirect_with("/task/" + task_id, "Tag needs a name.")
+        row = conn.execute("SELECT id FROM tag WHERE lower(name) = lower(?)", (name,)).fetchone()
+        with conn:
+            if row is None:
+                if getattr(conn, "backend", "") == "pg":
+                    cur = conn.execute(
+                        "INSERT INTO tag (name, color) VALUES (?, ?) RETURNING id",
+                        (name, color))
+                    tag_id = cur.fetchone()["id"]
+                else:
+                    cur = conn.execute(
+                        "INSERT INTO tag (name, color) VALUES (?, ?)", (name, color))
+                    tag_id = cur.lastrowid
+            else:
+                tag_id = row["id"]
+            conn.execute(
+                "INSERT INTO task_tag (task_id, tag_id) VALUES (?, ?) "
+                "ON CONFLICT DO NOTHING", (task_id, tag_id))
+        conn.close()
+        return redirect_with("/task/" + task_id, f"Tag '{name}' added.")
+
+    @app.post("/api/tasks/{task_id}/tags/{tag_id}/remove")
+    def remove_tag(task_id: str, tag_id: int):
+        conn = connect(app.state.db_path)
+        with conn:
+            conn.execute(
+                "DELETE FROM task_tag WHERE task_id = ? AND tag_id = ?", (task_id, tag_id))
+        conn.close()
+        return redirect_with("/task/" + task_id, "Tag removed.")
+
+    @app.post("/api/tasks/{task_id}/duplicate")
+    def duplicate_task(task_id: str):
+        conn = connect(app.state.db_path)
+        task = conn.execute("SELECT * FROM task WHERE id = ?", (task_id,)).fetchone()
+        if task is None:
+            conn.close()
+            raise HTTPException(404, "Task not found")
+        new_id = create_task(conn, task["sbu_code"], task["project_code"],
+                             f"{task['title']} (copy)", task["description"])
+        with conn:
+            conn.execute(
+                "UPDATE task SET priority = ?, owner_person_id = ?, due_date = ?, "
+                "start_date = ? WHERE id = ?",
+                (task["priority"], task["owner_person_id"], task["due_date"],
+                 task["start_date"], new_id))
+        conn.close()
+        return redirect_with("/task/" + new_id, f"Duplicated as {new_id}.")
+
+    @app.post("/api/tasks/{task_id}/archive")
+    def archive_task(task_id: str):
+        conn = connect(app.state.db_path)
+        with conn:
+            conn.execute(
+                "UPDATE task SET archived_at = ? WHERE id = ?", (now_iso(), task_id))
+        conn.close()
+        return redirect_with("/tasks", f"{task_id} archived.")
+
+    @app.post("/api/tasks/{task_id}/restore")
+    def restore_task(task_id: str):
+        conn = connect(app.state.db_path)
+        with conn:
+            conn.execute(
+                "UPDATE task SET archived_at = NULL WHERE id = ?", (task_id,))
+        conn.close()
+        return redirect_with("/task/" + task_id, f"{task_id} restored.")
 
     # ---------------- SBU Kanban ----------------
 
@@ -137,6 +573,32 @@ def create_app(db_path=None):
         }, "kanban", current_sbu=sbu_code)
 
     # ---------------- Task API ----------------
+
+    @app.post("/api/quick-add")
+    def quick_add(title: str = Form(...), project_key: str = Form(...)):
+        if "|" not in project_key:
+            return redirect_with("/tasks", "Pick a project for the new task.")
+        sbu_code, project_code = project_key.split("|", 1)
+        conn = connect(app.state.db_path)
+        proj = conn.execute(
+            "SELECT 1 FROM project WHERE sbu_code = ? AND code = ?",
+            (sbu_code, project_code)).fetchone()
+        if proj is None:
+            conn.close()
+            return redirect_with("/tasks", "Project not found — add it in Registries first.")
+        task_id = create_task(conn, sbu_code, project_code, title.strip())
+        conn.close()
+        return redirect_with("/task/" + task_id, f"Task {task_id} created.")
+
+    @app.post("/api/tasks/{task_id}/delete")
+    def delete_task_form(task_id: str):
+        conn = connect(app.state.db_path)
+        with conn:
+            cur = conn.execute("DELETE FROM task WHERE id = ?", (task_id,))
+        conn.close()
+        if cur.rowcount == 0:
+            raise HTTPException(404, "Task not found")
+        return redirect_with("/tasks", f"{task_id} deleted permanently.")
 
     @app.post("/api/tasks")
     def add_task(sbu_code: str = Form(...), project_code: str = Form(...),
@@ -222,6 +684,8 @@ def create_app(db_path=None):
             updates.append("owner_person_id = ?")
             values.append(patch.owner_person_id)
         if updates:
+            updates.append("updated_at = ?")
+            values.append(now_iso())
             values.append(task_id)
             with conn:
                 conn.execute(f"UPDATE task SET {', '.join(updates)} WHERE id = ?", values)
