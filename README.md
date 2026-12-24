@@ -77,6 +77,8 @@ You can also export anytime: Table Editor → each table → Export CSV.
 The boss-facing copy is deployed at **https://task-portfolio-of-nahim.vercel.app**
 (repo: `mdnahimhossain-spec/Task-portfolio-of-Nahim`, auto-deploys on every push to `main`).
 
+- The site is **password-protected** (`ACCESS_PASSWORD` env var). Sign in at `/login`
+  with the access password; the session cookie lasts 7 days. `/logout` signs out.
 - In Vercel → Project Settings → Build and Deployment, the **Framework Preset must stay "Other"**.
   If it is set to "FastAPI", Vercel replaces the entrypoint with its own preset and the site breaks.
 - `api/index.py` normalizes the `/api/index` path Vercel rewrites to.
