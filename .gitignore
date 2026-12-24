@@ -5,3 +5,6 @@ __pycache__/
 .venv/
 run.bat
 .env
+backup.py
+migrate_to_mumbai.py
+backups/
