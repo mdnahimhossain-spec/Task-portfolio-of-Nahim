@@ -50,16 +50,26 @@ Covers: ID sequence never reused · seeding twice changes nothing ·
 due-this-week/overdue date boundaries · review archives only Completed ·
 a new SBU gets a board and dashboard counts.
 
+## Database (Supabase)
+
+The app stores everything in a **Supabase PostgreSQL database**, shared by the
+local app and the deployed site — type once, see it everywhere.
+
+- Connection: `DATABASE_URL` environment variable (never committed — `run.bat`
+  and `.env` are in `.gitignore`; on Vercel it lives in Project Settings →
+  Environment Variables).
+- Start locally with the database: double-click **`run.bat`** (or run
+  `set DATABASE_URL=... & python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`).
+- Without `DATABASE_URL` the app falls back to the local file `data/tasks.db`
+  (used by the test suite).
+- Supabase dashboard: **supabase.com/dashboard → mdnahimhossain-spec's Project**
+  → Table Editor (view `sbu`, `project`, `person`, `task`, `waiting_on`, `idea`,
+  `weekly_review`, `task_counter`).
+
 ## Backup
 
-Everything lives in one file: `data/tasks.db`. Back it up by copying it:
-
-```
-copy data\tasks.db backups\tasks-YYYY-MM-DD.db
-```
-
-(A `backups\` folder is created the first time you run that command — create it
-first with `mkdir backups`.)
+Everything now lives in Supabase (automatically backed up daily by Supabase).
+You can also export anytime: Table Editor → each table → Export CSV.
 
 ## Deployed version (Vercel)
 
