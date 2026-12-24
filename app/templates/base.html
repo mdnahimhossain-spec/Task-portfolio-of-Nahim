@@ -4,6 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{% block title %}Task Manager{% endblock %} · Akij Resource</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
@@ -30,7 +33,7 @@
         </form>
 
         <details class="quick-add">
-          <summary>＋ Quick add task</summary>
+          <summary>+ Quick add task</summary>
           <form method="post" action="/api/quick-add" class="quick-add-form">
             <input name="title" placeholder="Task title" required />
             <select name="project_key" required>
