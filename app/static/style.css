@@ -197,6 +197,13 @@ a.muted-link { color: var(--muted); font-size: 13px; }
 .chip-blocked     { background: var(--red); }
 .chip-empty { color: var(--muted); }
 
+/* priority chips */
+.chip-prio-urgent { background: #C0392B; }
+.chip-prio-high   { background: #E67E22; }
+.chip-prio-medium { background: #D4A017; }
+.chip-prio-low    { background: #2F6FE4; }
+.chip-prio-none   { background: #9AA0A6; }
+
 /* ---------- lists ---------- */
 .plain-list { list-style: none; }
 .plain-list li { padding: 10px 0; border-bottom: 1px solid var(--border); }
@@ -341,6 +348,105 @@ details form { margin-top: 8px; }
 .bar-fill { height: 100%; background: var(--green); border-radius: 999px; }
 .bar-fill.partial { background: var(--amber); }
 
+/* ---------- sidebar search & quick add ---------- */
+.side-search { margin-bottom: 8px; }
+.side-search input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  font-size: 14px;
+  background: var(--bg);
+}
+.quick-add { margin-bottom: 8px; }
+.quick-add summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--indigo);
+  font-size: 15px;
+  padding: 8px 12px;
+  border-radius: 10px;
+}
+.quick-add summary:hover { background: var(--green-tint); }
+.quick-add-form { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; }
+.quick-add-form input, .quick-add-form select { width: 100%; }
+
+/* ---------- detail page ---------- */
+.stack-form { display: flex; flex-direction: column; }
+.stack-form .field { width: 100%; }
+.check-row { padding: 4px 0; gap: 8px; }
+.check-row form { display: inline-flex; }
+.check-btn {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  font-size: 15px;
+  background: var(--surface);
+}
+.check-btn.checked { background: var(--green); color: #fff; border-color: var(--green); }
+.check-done { text-decoration: line-through; color: var(--muted); }
+.tag-row { gap: 6px; margin-bottom: 10px; }
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #FFFFFF;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.tag-chip form.inline { display: inline; }
+.tag-x { background: none; border: none; color: rgba(255, 255, 255, 0.9); padding: 0; font-size: 13px; min-height: auto; }
+.tag-x:hover { color: #fff; }
+.comment { border-bottom: 1px solid var(--border); padding: 8px 0; }
+.comment:last-child { border-bottom: none; }
+button.danger { background: #FDEBEB; color: var(--red); border-color: var(--red); }
+button.danger:hover { background: var(--red); color: #fff; }
+
+/* ---------- calendar ---------- */
+.cal-nav { display: flex; gap: 12px; align-items: center; }
+.btn-link { font-weight: 700; }
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.cal-weekdays div { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; padding: 4px 8px; }
+.cal-day {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  min-height: 84px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cal-today { border: 2px solid var(--green); background: var(--green-tint); }
+.cal-out { opacity: 0.45; }
+.cal-daynum { font-weight: 800; font-size: 13px; }
+.cal-task {
+  display: block;
+  text-decoration: none;
+  font-size: 11px;
+  padding: 2px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- home trend ---------- */
+.trend { display: flex; gap: 10px; align-items: flex-end; height: 90px; }
+.trend-col { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1; }
+.trend-bar { width: 70%; max-width: 34px; background: var(--green); border-radius: 6px 6px 0 0; min-height: 3px; }
+.trend-num { font-size: 12px; font-weight: 700; color: var(--muted); }
+.trend-day { font-size: 11px; color: var(--muted); }
+
+.done-row a { text-decoration: line-through; color: var(--muted); }
+
 /* ---------- responsive ---------- */
 @media (max-width: 768px) {
   .layout { display: block; min-height: auto; }
@@ -406,6 +512,11 @@ details form { margin-top: 8px; }
 
   .flash { margin-bottom: 12px; }
   .review-form textarea { font-size: 16px; }
+
+  .cal-day { min-height: 56px; padding: 4px; }
+  .cal-daynum { font-size: 12px; }
+  .cal-task { font-size: 10px; }
+  .two-col { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 380px) {
