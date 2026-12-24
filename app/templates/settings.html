@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1 class="page-title">Settings</h1>
+<p class="page-sub">Preferences for your workspace.</p>
+
+<section class="block">
+  <h2>Appearance</h2>
+  <div class="form-row">
+    <button type="button" class="theme-choice" data-theme-choice="light">☀ Light</button>
+    <button type="button" class="theme-choice" data-theme-choice="dark">🌙 Dark</button>
+    <button type="button" class="theme-choice" data-theme-choice="system">🖥 System</button>
+  </div>
+  <span class="helper">Stored on this device and applied instantly.</span>
+</section>
+
+<section class="block">
+  <h2>Keyboard shortcuts</h2>
+  <table>
+    <tbody>
+      <tr><td><kbd>/</kbd></td><td>Focus search</td></tr>
+      <tr><td><kbd>c</kbd></td><td>Open quick add</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Close dialogs</td></tr>
+      <tr><td><kbd>Tab</kbd></td><td>Move through controls</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="block">
+  <h2>Data</h2>
+  <p>All tasks live in the Supabase database (Mumbai region) and are shared between this app and the live site.</p>
+  <p class="helper">Backups are taken automatically by Supabase daily. Manual exports are possible from the Supabase dashboard → Table Editor → Export CSV.</p>
+</section>
+{% endblock %}
