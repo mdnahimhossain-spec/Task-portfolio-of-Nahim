@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Notes{% endblock %}
+{% block content %}
+<h1 class="page-title">Notes</h1>
+<p class="page-sub">Quick thoughts and reference material. Pinned notes stay on top.</p>
+
+<section class="block">
+  <h2>New note</h2>
+  <form method="post" action="/api/notes" class="stack-form">
+    <div class="field"><label>Title</label><input name="title" placeholder="Note title" /></div>
+    <div class="field"><label>Content</label><textarea name="content" rows="4" placeholder="Write anything…"></textarea></div>
+    <div class="field"><button type="submit" class="primary">Save note</button></div>
+  </form>
+</section>
+
+{% if notes %}
+<div class="grid-3">
+  {% for n in notes %}
+  <section class="block note-card {{ 'note-pinned' if n.pinned_at }}">
+    {% if n.pinned_at %}<span class="helper">📌 Pinned</span>{% endif %}
+    <h2>{{ n.title or '(untitled)' }}</h2>
+    <p class="note-content">{{ n.content }}</p>
+    <div class="helper">Updated {{ (n.updated_at or n.created_at or '')[:16] }}</div>
+    <details>
+      <summary>Edit</summary>
+      <form method="post" action="/api/notes/{{ n.id }}/edit" class="stack-form">
+        <div class="field"><label>Title</label><input name="title" value="{{ n.title }}" /></div>
+        <div class="field"><label>Content</label><textarea name="content" rows="4">{{ n.content }}</textarea></div>
+        <div class="field"><button type="submit" class="primary">Save changes</button></div>
+      </form>
+    </details>
+    <div class="form-row">
+      <form method="post" action="/api/notes/{{ n.id }}/toggle-pin"><button type="submit">{{ 'Unpin' if n.pinned_at else 'Pin' }}</button></form>
+      <form method="post" action="/api/notes/{{ n.id }}/delete" onsubmit="return confirm('Delete this note?')"><button type="submit" class="danger">Delete</button></form>
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+<p class="helper">No notes yet. Write the first one above.</p>
+{% endif %}
+{% endblock %}
