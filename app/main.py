@@ -4,17 +4,20 @@ Follows the SKILL.md spec from the owner's Miro board.
 Run: python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 """
 import os
+import hashlib
+import hmac
 import sqlite3
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import List
-from urllib.parse import urlencode
+from urllib.parse import urlencode, quote
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from .db import connect, init_db, now_iso, today, current_monday, insert_person_get_id, BDT
 from .queries import dashboard_data, group_by_month, month_label
@@ -52,6 +55,57 @@ def greeting():
     if hour < 17:
         return "Good afternoon"
     return "Good evening"
+
+
+def fmt_d(s):
+    """ISO date -> '24 Dec'."""
+    if not s or not isinstance(s, str):
+        return "—"
+    try:
+        d = date.fromisoformat(s[:10])
+    except ValueError:
+        return s
+    txt = d.strftime("%d %b")
+    return txt[1:] if txt.startswith("0") else txt
+
+
+def fmt_dt(s):
+    """ISO datetime -> '24 Dec, 3:32 pm'."""
+    if not s or not isinstance(s, str):
+        return "—"
+    try:
+        dt = datetime.fromisoformat(s)
+    except ValueError:
+        return s
+    txt = dt.strftime("%d %b, %I:%M %p")
+    if txt.startswith("0"):
+        txt = txt[1:]
+    return txt.replace(" 0", " ")
+
+
+def _auth_token():
+    secret = os.environ.get("SECRET_KEY", "dev-secret")
+    return hmac.new(secret.encode(), b"auth", hashlib.sha256).hexdigest()
+
+
+def _auth_ok(request):
+    pw = os.environ.get("ACCESS_PASSWORD", "")
+    if not pw:
+        return True  # auth disabled
+    return request.cookies.get("tm_auth") == _auth_token()
+
+
+class AuthGate(BaseHTTPMiddleware):
+    """Require the session cookie on every page and write (C1)."""
+
+    async def dispatch(self, request, call_next):
+        pw = os.environ.get("ACCESS_PASSWORD", "")
+        path = request.url.path
+        if pw and path != "/login" and not path.startswith("/static"):
+            if not _auth_ok(request):
+                return RedirectResponse(
+                    "/login?next=" + quote(path), status_code=302)
+        return await call_next(request)
 
 
 def create_task(conn, sbu_code, project_code, title="", description=""):
@@ -94,8 +148,11 @@ def create_app(db_path=None):
 
     app = FastAPI(title="Multi-SBU Task Manager")
     app.state.db_path = db_path
+    app.add_middleware(AuthGate)
     app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
     templates = Jinja2Templates(directory=str(BASE / "templates"))
+    templates.env.filters["fmt_d"] = fmt_d
+    templates.env.filters["fmt_dt"] = fmt_dt
 
     def render(request, name, ctx, page, current_sbu=None):
         conn = connect(request.app.state.db_path)
@@ -120,6 +177,35 @@ def create_app(db_path=None):
         sbu_names = {r["code"]: r["company_name"] for r in conn.execute(
             "SELECT code, company_name FROM sbu").fetchall()}
         return owners, projects, sbu_names
+
+    # ---------------- Login (C1) ----------------
+
+    @app.get("/login", response_class=HTMLResponse)
+    def login_page(request: Request):
+        if _auth_ok(request):
+            return RedirectResponse("/", status_code=302)
+        return templates.TemplateResponse(request, "login.html", {
+            "error": request.query_params.get("error", ""),
+            "next": request.query_params.get("next", "/"),
+        })
+
+    @app.post("/login")
+    def login_submit(password: str = Form(""), next_: str = Form("/")):
+        pw = os.environ.get("ACCESS_PASSWORD", "")
+        if not pw or password != pw:
+            return RedirectResponse(
+                "/login?error=Wrong+password&next=" + quote(next_), status_code=302)
+        resp = RedirectResponse(next_ if next_.startswith("/") else "/", status_code=302)
+        resp.set_cookie(
+            "tm_auth", _auth_token(), max_age=7 * 86400,
+            httponly=True, samesite="lax")
+        return resp
+
+    @app.get("/logout")
+    def logout():
+        resp = RedirectResponse("/login", status_code=302)
+        resp.delete_cookie("tm_auth")
+        return resp
 
     # ---------------- Master Dashboard ----------------
 
@@ -154,11 +240,28 @@ def create_app(db_path=None):
                 "SELECT COUNT(*) c FROM task WHERE project_code = ? AND status = 'Completed' AND archived_at IS NULL",
                 (p["code"],)).fetchone()["c"]
             proj_progress.append({"p": p, "total": total_n, "done": done_n})
+        # H3: focus = overdue first, then today, then tomorrow
+        due_tasks = [dict(r) for r in conn.execute(
+            "SELECT * FROM task WHERE archived_at IS NULL AND status != 'Completed' "
+            "AND due_date IS NOT NULL ORDER BY due_date, id").fetchall()]
+        t_iso = t.isoformat()
+        tom_iso = (t + timedelta(days=1)).isoformat()
+        focus = []
+        for r in due_tasks:
+            if r["due_date"] < t_iso:
+                focus.append({**r, "tag": "Overdue"})
+            elif r["due_date"] == t_iso:
+                focus.append({**r, "tag": "Today"})
+            elif r["due_date"] == tom_iso:
+                focus.append({**r, "tag": "Tomorrow"})
+        focus.sort(key=lambda x: {"Overdue": 0, "Today": 1, "Tomorrow": 2}[x["tag"]])
+        blocked = [t_ for t_ in data["escalations"] if t_["status"] == "Blocked"]
         conn.close()
         return render(request, "dashboard.html", {
             "data": data, "sbu_names": sbu_names, "today": t,
             "completed_week": completed_week, "open_tasks": open_tasks,
             "trend": trend, "proj_progress": proj_progress,
+            "focus": focus, "blocked": blocked,
             "greeting": greeting(),
         }, "dashboard")
 
@@ -521,6 +624,12 @@ def create_app(db_path=None):
                         "UPDATE task SET archived_at = ? WHERE id = ?", (now_iso(), tid))
                     n += cur.rowcount
             elif action == "delete":
+                if value != "DELETE":
+                    conn.close()
+                    return redirect_with(
+                        "/tasks",
+                        "Bulk delete needs confirmation — pick 'Delete permanently' again, and the "
+                        "confirmation value 'DELETE' must be set.")
                 for tid in ids:
                     cur = conn.execute("DELETE FROM task WHERE id = ?", (tid,))
                     n += cur.rowcount
@@ -799,7 +908,11 @@ def create_app(db_path=None):
         return redirect_with("/task/" + task_id, f"Task {task_id} created.")
 
     @app.post("/api/tasks/{task_id}/delete")
-    def delete_task_form(task_id: str):
+    def delete_task_form(task_id: str, confirm: str = Form("")):
+        if confirm.strip() != task_id:
+            return redirect_with(
+                "/task/" + task_id,
+                f"Type {task_id} in the confirmation box to delete this task.")
         conn = connect(app.state.db_path)
         with conn:
             cur = conn.execute("DELETE FROM task WHERE id = ?", (task_id,))
