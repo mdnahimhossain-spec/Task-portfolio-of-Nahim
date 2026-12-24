@@ -23,6 +23,19 @@
   --b-review: #C77D02;
   --b-completed: #17692F;
   --b-blocked: #B02020;
+  /* priority tokens (semantic, no raw hex in components) */
+  --p-urgent: #C0392B;
+  --p-high: #E67E22;
+  --p-medium: #D4A017;
+  --p-low: #2F6FE4;
+  --p-none: #9AA0A6;
+  /* motion tokens */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 150ms;
+  --dur-base: 250ms;
+  /* type */
+  --font-display: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --font-body: system-ui, "Segoe UI", Roboto, "Hind Siliguri", "Noto Sans Bengali", sans-serif;
   --shadow: 0 2px 8px rgba(26, 26, 46, 0.06);
   --shadow-hover: 0 6px 18px rgba(26, 26, 46, 0.12);
 }
@@ -30,13 +43,35 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 body {
-  font-family: "Noto Sans", system-ui, sans-serif;
+  font-family: var(--font-body);
   font-size: 15px;
-  line-height: 1.45;
+  line-height: 1.5;
   background: var(--bg);
   color: var(--text);
   -webkit-text-size-adjust: 100%;
 }
+
+/* subtle atmospheric depth (distinctive-frontend: layered background) */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(900px 300px at 85% -50px, rgba(35, 147, 66, 0.06), transparent 70%),
+    radial-gradient(700px 260px at -100px 0px, rgba(42, 45, 134, 0.05), transparent 70%);
+}
+.layout { position: relative; z-index: 1; }
+
+/* display type with weight contrast (distinctive-frontend: typography extremes) */
+h1, h2, h3, .topbar-brand {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+.page-title { font-weight: 800; }
+.block h2 { font-weight: 800; }
+.topbar-brand { font-weight: 800; }
 
 a { color: var(--indigo); text-decoration: underline; }
 a.muted-link { color: var(--muted); font-size: 13px; }
@@ -198,11 +233,11 @@ a.muted-link { color: var(--muted); font-size: 13px; }
 .chip-empty { color: var(--muted); }
 
 /* priority chips */
-.chip-prio-urgent { background: #C0392B; }
-.chip-prio-high   { background: #E67E22; }
-.chip-prio-medium { background: #D4A017; }
-.chip-prio-low    { background: #2F6FE4; }
-.chip-prio-none   { background: #9AA0A6; }
+.chip-prio-urgent { background: var(--p-urgent); }
+.chip-prio-high   { background: var(--p-high); }
+.chip-prio-medium { background: var(--p-medium); }
+.chip-prio-low    { background: var(--p-low); }
+.chip-prio-none   { background: var(--p-none); }
 
 /* ---------- lists ---------- */
 .plain-list { list-style: none; }
@@ -446,6 +481,56 @@ button.danger:hover { background: var(--red); color: #fff; }
 .trend-day { font-size: 11px; color: var(--muted); }
 
 .done-row a { text-decoration: line-through; color: var(--muted); }
+
+/* ---------- motion: orchestrated entrance (distinctive-frontend) ---------- */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.main > .flash,
+.main > .page-title,
+.main > .page-sub,
+.main > .kpi-grid,
+.main > .grid-3,
+.main > .block,
+.main > .filters,
+.main > .board,
+.main > .two-col,
+.main > .panel-head {
+  animation: fadeInUp 0.4s var(--ease-out) both;
+}
+.main > :nth-child(3) { animation-delay: 0.04s; }
+.main > :nth-child(4) { animation-delay: 0.08s; }
+.main > :nth-child(5) { animation-delay: 0.12s; }
+.main > :nth-child(6) { animation-delay: 0.16s; }
+.main > :nth-child(7) { animation-delay: 0.2s; }
+.main > :nth-child(8) { animation-delay: 0.24s; }
+
+/* consistent interaction transitions */
+button, a, .kpi, .card, input, select, textarea {
+  transition: background-color var(--dur-fast) var(--ease-out),
+              color var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out),
+              box-shadow var(--dur-fast) var(--ease-out),
+              transform var(--dur-fast) var(--ease-out);
+}
+
+/* busy / loading state for submit buttons */
+button.is-loading {
+  opacity: 0.65;
+  cursor: progress;
+  pointer-events: none;
+}
+
+/* respect reduced-motion preferences (UX §7, HIGH) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001s !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.001s !important;
+    scroll-behavior: auto !important;
+  }
+}
 
 /* ---------- responsive ---------- */
 @media (max-width: 768px) {
