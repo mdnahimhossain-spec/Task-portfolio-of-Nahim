@@ -113,7 +113,7 @@ document.addEventListener("DOMContentLoaded", function () {
   // ---- PWA: service worker registration + install prompt ----
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {
-      navigator.serviceWorker.register("/static/sw.js").catch(function () {});
+      navigator.serviceWorker.register("/sw.js").catch(function () {});
     });
   }
   let installPrompt = null;
