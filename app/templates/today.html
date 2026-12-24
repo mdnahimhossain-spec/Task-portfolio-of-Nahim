@@ -5,7 +5,7 @@
 <p class="page-sub">What needs your attention right now.</p>
 
 <section class="block">
-  <h2>Overdue <span class="chip chip-blocked">{{ overdue|length }}</span></h2>
+  <h2><a class="heading-link" href="/tasks?overdue=1">Overdue</a> <span class="chip chip-blocked">{{ overdue|length }}</span></h2>
   {% if overdue %}
   <ul class="plain-list">
     {% for t in overdue %}
@@ -25,7 +25,7 @@
 </section>
 
 <section class="block">
-  <h2>Due today <span class="chip chip-progress">{{ due_today|length }}</span></h2>
+  <h2><a class="heading-link" href="/tasks?due_today=1">Due today</a> <span class="chip chip-progress">{{ due_today|length }}</span></h2>
   {% if due_today %}
   <ul class="plain-list">
     {% for t in due_today %}
@@ -45,7 +45,7 @@
 </section>
 
 <section class="block">
-  <h2>Completed today <span class="chip chip-completed">{{ done_today|length }}</span></h2>
+  <h2><a class="heading-link" href="/tasks?status=Completed">Completed today</a> <span class="chip chip-completed">{{ done_today|length }}</span></h2>
   {% if done_today %}
   <ul class="plain-list">
     {% for t in done_today %}
