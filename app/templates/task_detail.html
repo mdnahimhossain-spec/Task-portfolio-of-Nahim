@@ -35,9 +35,10 @@
             {% endfor %}
           </select>
         </div>
-        <div class="field grow"><label>Task assigned person</label>
+        <div class="field grow"><label>Assigned by</label>
           <input name="owner_name" value="{{ owners.get(task.owner_person_id, '') }}" list="people-list" placeholder="Type a name" />
           <datalist id="people-list">{% for p in people %}<option value="{{ p.name }}"></option>{% endfor %}</datalist>
+          <span class="helper">Pick from the People Registry — typing a new name registers it.</span>
         </div>
       </div>
       <div class="form-row">
@@ -48,7 +49,7 @@
         <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Save changes</button></div>
       </div>
     </form>
-    <div class="helper">Created {{ (task.created_at or '')[:16] }}{% if task.updated_at %} · Updated {{ (task.updated_at or '')[:16] }}{% endif %}</div>
+    <div class="helper">Created {{ task.created_at|fmt_dt }}{% if task.updated_at %} · Updated {{ task.updated_at|fmt_dt }}{% endif %}</div>
   </section>
 
   <div>
@@ -100,7 +101,7 @@
       <h2>Comments</h2>
       {% for c in comments %}
       <div class="comment">
-        <div class="helper">{{ (c.created_at or '')[:16] }}</div>
+        <div class="helper">{{ c.created_at|fmt_dt }}</div>
         <p>{{ c.body }}</p>
       </div>
       {% else %}
@@ -123,7 +124,10 @@
     {% else %}
     <form method="post" action="/api/tasks/{{ task.id }}/archive"><button type="submit">Archive</button></form>
     {% endif %}
-    <form method="post" action="/api/tasks/{{ task.id }}/delete" onsubmit="return confirm('Delete {{ task.id }} permanently? This cannot be undone.')"><button type="submit" class="danger">Delete permanently</button></form>
+    <form method="post" action="/api/tasks/{{ task.id }}/delete" class="delete-form" data-typed-confirm="{{ task.id }}">
+      <input type="text" name="confirm" placeholder="Type {{ task.id }} to confirm" autocomplete="off" aria-label="Type {{ task.id }} to confirm deletion" />
+      <button type="submit" class="danger">Delete permanently</button>
+    </form>
   </div>
 </section>
 {% endblock %}
