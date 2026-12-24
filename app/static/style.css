@@ -564,14 +564,14 @@ button.danger:hover { background: var(--red); color: #fff; }
 .main > .board,
 .main > .two-col,
 .main > .panel-head {
-  animation: fadeInUp 0.4s var(--ease-out) both;
+  animation: fadeInUp 0.22s var(--ease-out) both;
 }
-.main > :nth-child(3) { animation-delay: 0.04s; }
-.main > :nth-child(4) { animation-delay: 0.08s; }
-.main > :nth-child(5) { animation-delay: 0.12s; }
-.main > :nth-child(6) { animation-delay: 0.16s; }
-.main > :nth-child(7) { animation-delay: 0.2s; }
-.main > :nth-child(8) { animation-delay: 0.24s; }
+.main > :nth-child(3) { animation-delay: 0.02s; }
+.main > :nth-child(4) { animation-delay: 0.04s; }
+.main > :nth-child(5) { animation-delay: 0.06s; }
+.main > :nth-child(6) { animation-delay: 0.08s; }
+.main > :nth-child(7) { animation-delay: 0.1s; }
+.main > :nth-child(8) { animation-delay: 0.12s; }
 
 /* consistent interaction transitions */
 button, a, .kpi, .card, input, select, textarea {
