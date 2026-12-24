@@ -238,3 +238,16 @@ def test_priorities_include_urgent_and_none(client):
     _mk(client, "AAIL", "DEC", "Urgent thing", priority="Urgent")
     page = client.get("/task/AAIL-DEC-01").text
     assert "Urgent" in page
+
+
+def test_project_delete(client):
+    # delete an empty project works
+    client.post("/api/project", data={"sbu_code": "AAIL", "code": "TMP", "name": "Temp"})
+    r = client.post("/api/project/AAIL/TMP/delete", follow_redirects=False)
+    assert r.status_code == 303
+    assert "TMP" not in client.get("/registries").text
+    # deleting a project with tasks is refused
+    client.post("/api/project", data={"sbu_code": "AAIL", "code": "BUSY", "name": "Busy"})
+    _mk(client, "AAIL", "BUSY", "Has task")
+    client.post("/api/project/AAIL/BUSY/delete", follow_redirects=False)
+    assert "BUSY" in client.get("/registries").text  # still there
