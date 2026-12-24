@@ -2,7 +2,7 @@
 {% block title %}All tasks{% endblock %}
 {% block content %}
 <h1 class="page-title">All tasks</h1>
-<p class="page-sub">Every active task in one list. Click a task to open and edit it.</p>
+<p class="page-sub">Every active task in one list. Select rows for bulk actions, or click a task to edit it.</p>
 
 <form method="get" class="filters">
   <label>Search <input type="search" name="q" value="{{ q }}" placeholder="Title or ID" /></label>
@@ -30,6 +30,14 @@
       {% for p in PRIORITIES %}<option value="{{ p }}" {{ 'selected' if prio_f == p }}>{{ p }}</option>{% endfor %}
     </select>
   </label>
+  <label>Group
+    <select name="group">
+      <option value="" {{ 'selected' if not group }}>None</option>
+      <option value="status" {{ 'selected' if group == 'status' }}>By status</option>
+      <option value="priority" {{ 'selected' if group == 'priority' }}>By priority</option>
+      <option value="project" {{ 'selected' if group == 'project' }}>By project</option>
+    </select>
+  </label>
   <label>Sort
     <select name="sort">
       <option value="due" {{ 'selected' if sort == 'due' }}>Due date</option>
@@ -45,28 +53,57 @@
     </select>
   </label>
   <button type="submit" class="primary">Apply</button>
+  {% if q or status_f or proj_f or sbu_f or prio_f or group %}<a href="/tasks" class="helper">Clear</a>{% endif %}
 </form>
 
-<section class="block">
-  {% if tasks %}
-  <table>
-    <thead><tr><th>Task ID</th><th>Task</th><th>Project</th><th>Priority</th><th>Due</th><th>Status</th><th>Assigned by</th></tr></thead>
-    <tbody>
-      {% for t in tasks %}
-      <tr class="{{ 'row-overdue' if t.due_date and t.due_date < today and t.status != 'Completed' }}">
-        <td class="mono"><a href="/task/{{ t.id }}">{{ t.id }}</a></td>
-        <td><a href="/task/{{ t.id }}"><strong>{{ t.title or '(no title)' }}</strong></a></td>
-        <td class="mono">{{ projects.get(t.sbu_code + '|' + t.project_code, t.project_code) }}</td>
-        <td><span class="chip chip-prio-{{ PRIORITY_SLUGS.get(t.priority, 'none') }}">{{ t.priority }}</span></td>
-        <td class="mono {{ 'due-overdue' if t.due_date and t.due_date < today and t.status != 'Completed' }}">{{ t.due_date or '—' }}</td>
-        <td><span class="chip chip-{{ SLUGS[t.status] }}">{{ t.status }}</span></td>
-        <td>{{ owners.get(t.owner_person_id, '—') }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p class="helper">No tasks match these filters. <a href="/tasks">Clear them</a>, or add a task with the sidebar's Quick add.</p>
+{% if tasks %}
+<form method="post" action="/api/tasks/bulk" id="bulkForm">
+  <div class="bulk-bar">
+    <label class="bulk-check"><input type="checkbox" id="selectAll" /> Select all</label>
+    <select name="action" id="bulkAction">
+      <option value="status">Set status…</option>
+      <option value="priority">Set priority…</option>
+      <option value="archive">Archive</option>
+      <option value="delete">Delete permanently</option>
+    </select>
+    <select name="value" id="bulkValue">
+      {% for s in STATUSES %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="primary">Apply to selected</button>
+    <span class="helper" id="bulkCount"></span>
+  </div>
+
+  {% for g in groups %}
+  {% if g.label %}
+  <h2 class="group-heading">
+    {% if g.kind == 'status' %}<span class="chip chip-{{ SLUGS[g.label] }}">{{ g.label }}</span>
+    {% elif g.kind == 'priority' %}<span class="chip chip-prio-{{ PRIORITY_SLUGS.get(g.label, 'none') }}">{{ g.label }}</span>
+    {% else %}<span class="mono">{{ g.label }}</span>{% endif %}
+    <span class="helper">{{ g['items']|length }}</span>
+  </h2>
   {% endif %}
-</section>
+  <section class="block">
+    <table>
+      <thead><tr><th></th><th>Task ID</th><th>Task</th><th>Project</th><th>Priority</th><th>Due</th><th>Status</th><th>Assigned by</th></tr></thead>
+      <tbody>
+        {% for t in g['items'] %}
+        <tr class="{{ 'row-overdue' if t.due_date and t.due_date < today and t.status != 'Completed' }}">
+          <td><input type="checkbox" name="ids" value="{{ t.id }}" class="task-check" /></td>
+          <td class="mono"><a href="/task/{{ t.id }}">{{ t.id }}</a></td>
+          <td><a href="/task/{{ t.id }}"><strong>{{ t.title or '(no title)' }}</strong></a></td>
+          <td class="mono">{{ projects.get(t.sbu_code + '|' + t.project_code, t.project_code) }}</td>
+          <td><span class="chip chip-prio-{{ PRIORITY_SLUGS.get(t.priority, 'none') }}">{{ t.priority }}</span></td>
+          <td class="mono {{ 'due-overdue' if t.due_date and t.due_date < today and t.status != 'Completed' }}">{{ t.due_date or '—' }}</td>
+          <td><span class="chip chip-{{ SLUGS[t.status] }}">{{ t.status }}</span></td>
+          <td>{{ owners.get(t.owner_person_id, '—') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endfor %}
+</form>
+{% else %}
+<p class="helper">No tasks match these filters. <a href="/tasks">Clear them</a>, or add a task with the sidebar's Quick add.</p>
+{% endif %}
 {% endblock %}
