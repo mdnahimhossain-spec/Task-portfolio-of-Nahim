@@ -17,10 +17,10 @@
 <div class="grid-3">
   {% for n in notes %}
   <section class="block note-card {{ 'note-pinned' if n.pinned_at }}">
-    {% if n.pinned_at %}<span class="helper">📌 Pinned</span>{% endif %}
+    {% if n.pinned_at %}<span class="helper pin-badge">Pinned</span>{% endif %}
     <h2>{{ n.title or '(untitled)' }}</h2>
     <p class="note-content">{{ n.content }}</p>
-    <div class="helper">Updated {{ (n.updated_at or n.created_at or '')[:16] }}</div>
+    <div class="helper">Updated {{ (n.updated_at or n.created_at)|fmt_dt }}</div>
     <details>
       <summary>Edit</summary>
       <form method="post" action="/api/notes/{{ n.id }}/edit" class="stack-form">
