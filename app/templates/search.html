@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Search{% endblock %}
+{% block content %}
+<h1 class="page-title">Search</h1>
+<p class="page-sub">Find tasks, projects and notes.</p>
+
+<form method="get" class="filters">
+  <label>Search <input type="search" name="q" value="{{ q }}" placeholder="Type to search…" autofocus /></label>
+  <button type="submit" class="primary">Search</button>
+</form>
+
+{% if q %}
+<section class="block">
+  <h2>Tasks ({{ results.tasks|length }})</h2>
+  {% if results.tasks %}
+  <ul class="plain-list">
+    {% for t in results.tasks %}
+    <li>
+      <div class="row-line">
+        <span class="chip chip-{{ SLUGS[t.status] }}">{{ t.status }}</span>
+        <a href="/task/{{ t.id }}"><strong class="mono">{{ t.id }}</strong> {{ t.title or '(no title)' }}</a>
+      </div>
+      <div class="helper">{{ projects.get(t.sbu_code + '|' + t.project_code, t.project_code) }} · due {{ t.due_date or '—' }}</div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="helper">No matching tasks.</p>{% endif %}
+</section>
+
+<section class="block">
+  <h2>Projects ({{ results.projects|length }})</h2>
+  {% if results.projects %}
+  <ul class="plain-list">
+    {% for p in results.projects %}
+    <li><a href="/sbu/{{ p.sbu_code }}?project={{ p.code }}"><strong class="mono">{{ p.sbu_code }}-{{ p.code }}</strong> {{ p.name or '(unnamed)' }}</a></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="helper">No matching projects.</p>{% endif %}
+</section>
+
+<section class="block">
+  <h2>Notes ({{ results.notes|length }})</h2>
+  {% if results.notes %}
+  <ul class="plain-list">
+    {% for n in results.notes %}
+    <li><strong>{{ n.title or '(no title)' }}</strong><div class="helper">{{ n.content[:160] }}</div></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="helper">No matching notes.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}
