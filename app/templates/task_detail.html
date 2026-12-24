@@ -56,9 +56,9 @@
       <h2>Checklist <span class="helper">{{ checklists|selectattr('is_completed')|list|length }}/{{ checklists|length }} done</span></h2>
       {% for c in checklists %}
       <div class="row-line check-row">
-        <form method="post" action="/api/checklist/{{ c.id }}/toggle"><button type="submit" class="check-btn {{ 'checked' if c.is_completed }}">{{ '✓' if c.is_completed else '○' }}</button></form>
+        <form method="post" action="/api/checklist/{{ c.id }}/toggle"><button type="submit" class="check-btn {{ 'checked' if c.is_completed }}" aria-label="{{ 'Mark incomplete' if c.is_completed else 'Mark complete' }}: {{ c.title }}">{{ '✓' if c.is_completed else '○' }}</button></form>
         <span class="{{ 'check-done' if c.is_completed }}">{{ c.title }}</span>
-        <form method="post" action="/api/checklist/{{ c.id }}/delete"><button type="submit" class="card-delete" title="Remove item">×</button></form>
+        <form method="post" action="/api/checklist/{{ c.id }}/delete"><button type="submit" class="card-delete" title="Remove item" aria-label="Remove checklist item {{ c.title }}">×</button></form>
       </div>
       {% else %}
       <p class="helper">No checklist items yet. Add the first one below.</p>
@@ -74,7 +74,7 @@
       <div class="row-line tag-row">
         {% for t in tags %}
         <span class="tag-chip" style="background: {{ t.color or '#7C5CD6' }}">{{ t.name }}
-          <form method="post" action="/api/tasks/{{ task.id }}/tags/{{ t.id }}/remove" class="inline"><button type="submit" class="tag-x" title="Remove tag">×</button></form>
+          <form method="post" action="/api/tasks/{{ task.id }}/tags/{{ t.id }}/remove" class="inline"><button type="submit" class="tag-x" title="Remove tag" aria-label="Remove tag {{ t.name }}">×</button></form>
         </span>
         {% else %}
         <span class="helper">No tags yet.</span>
