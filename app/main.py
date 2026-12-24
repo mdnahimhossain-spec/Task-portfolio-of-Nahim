@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from .db import connect, init_db, now_iso, today, current_monday
+from .db import connect, init_db, now_iso, today, current_monday, insert_person_get_id
 from .queries import dashboard_data, group_by_month, month_label
 from .seed import seed
 
@@ -59,7 +59,10 @@ def create_task(conn, sbu_code, project_code, title="", description=""):
 
 def create_app(db_path=None):
     if db_path is None:
-        if os.environ.get("VERCEL"):
+        env_url = os.environ.get("DATABASE_URL", "")
+        if env_url:
+            db_path = env_url
+        elif os.environ.get("VERCEL"):
             db_path = "/tmp/tasks.db"
         else:
             db_path = str(BASE.parent / "data" / "tasks.db")
@@ -155,9 +158,7 @@ def create_app(db_path=None):
             if row:
                 owner = row["id"]
             else:
-                with conn:
-                    cur = conn.execute("INSERT INTO person (name) VALUES (?)", (name,))
-                owner = cur.lastrowid
+                owner = insert_person_get_id(conn, name)
         if due_date.strip():
             try:
                 date.fromisoformat(due_date)
@@ -393,9 +394,7 @@ def create_app(db_path=None):
         if person:
             person_id = person["id"]
         else:
-            with conn:
-                cur = conn.execute("INSERT INTO person (name) VALUES (?)", (name,))
-            person_id = cur.lastrowid
+            person_id = insert_person_get_id(conn, name)
         with conn:
             conn.execute(
                 "INSERT INTO waiting_on (task_id, person_id, asked_date, chase_date) "
