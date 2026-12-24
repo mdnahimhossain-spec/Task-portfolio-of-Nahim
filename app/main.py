@@ -414,6 +414,9 @@ def create_app(db_path=None):
     @app.post("/api/tasks/{task_id}/checklist")
     def add_checklist(task_id: str, title: str = Form(...)):
         conn = connect(app.state.db_path)
+        if conn.execute("SELECT 1 FROM task WHERE id = ?", (task_id,)).fetchone() is None:
+            conn.close()
+            return redirect_with("/tasks", "Task not found — it may have been deleted.")
         n = conn.execute(
             "SELECT COALESCE(MAX(sort_order), 0) m FROM checklist_item WHERE task_id = ?",
             (task_id,)).fetchone()["m"]
@@ -455,6 +458,9 @@ def create_app(db_path=None):
     @app.post("/api/tasks/{task_id}/comments")
     def add_comment(task_id: str, body: str = Form(...)):
         conn = connect(app.state.db_path)
+        if conn.execute("SELECT 1 FROM task WHERE id = ?", (task_id,)).fetchone() is None:
+            conn.close()
+            return redirect_with("/tasks", "Task not found — it may have been deleted.")
         with conn:
             conn.execute(
                 "INSERT INTO comment (task_id, body, created_at) VALUES (?, ?, ?)",
@@ -465,6 +471,9 @@ def create_app(db_path=None):
     @app.post("/api/tasks/{task_id}/tags")
     def add_tag(task_id: str, name: str = Form(...), color: str = Form("#7C5CD6")):
         conn = connect(app.state.db_path)
+        if conn.execute("SELECT 1 FROM task WHERE id = ?", (task_id,)).fetchone() is None:
+            conn.close()
+            return redirect_with("/tasks", "Task not found — it may have been deleted.")
         name = name.strip()
         if not name:
             conn.close()
