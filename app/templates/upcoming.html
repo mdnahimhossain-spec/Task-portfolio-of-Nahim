@@ -7,7 +7,7 @@
 {% if groups %}
 {% for day, tasks in groups.items() %}
 <section class="block">
-  <h2>{{ day }} <span class="chip chip-pending">{{ tasks|length }}</span></h2>
+  <h2>{{ day|fmt_d }} <span class="chip chip-pending">{{ tasks|length }}</span></h2>
   <ul class="plain-list">
     {% for t in tasks %}
     <li>
