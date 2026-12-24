@@ -245,12 +245,23 @@ def create_app(db_path=None):
         order = request.query_params.get("order", "asc")
         sql = "SELECT * FROM task WHERE archived_at IS NULL"
         args = []
+        open_f = request.query_params.get("open", "").strip()
+        overdue_f = request.query_params.get("overdue", "").strip()
+        due_today_f = request.query_params.get("due_today", "").strip()
         if q:
             sql += " AND (title LIKE ? OR id LIKE ?)"
             args += [f"%{q}%", f"%{q}%"]
         if status_f:
             sql += " AND status = ?"
             args.append(status_f)
+        if open_f == "1":
+            sql += " AND status != 'Completed'"
+        if overdue_f == "1":
+            sql += " AND due_date IS NOT NULL AND due_date < ? AND status != 'Completed'"
+            args.append(today().isoformat())
+        if due_today_f == "1":
+            sql += " AND due_date = ? AND status != 'Completed'"
+            args.append(today().isoformat())
         if proj_f:
             sql += " AND project_code = ?"
             args.append(proj_f)
