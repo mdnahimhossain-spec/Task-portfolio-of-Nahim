@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sign in · Task Manager</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+  <script>
+    (function () {
+      var t = localStorage.getItem("tm-theme");
+      if (t === "dark" || (t !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    })();
+  </script>
+</head>
+<body class="login-body">
+  <main class="login-card">
+    <div class="login-brand">
+      <span class="ai-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true">
+          <path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/>
+          <path d="M18.5 2.5l.6 2 2 .6-2 .6-.6 2-.6-2-2-.6 2-.6z" opacity=".85"/>
+        </svg>
+      </span>
+      Task Manager
+    </div>
+    <h1>Sign in</h1>
+    <p class="helper">This workspace is private. Enter the access password to continue.</p>
+    {% if error %}
+    <div class="flash flash-error" role="alert">{{ error }}</div>
+    {% endif %}
+    <form method="post" action="/login" class="stack-form">
+      <input type="hidden" name="next" value="{{ next }}" />
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autofocus required autocomplete="current-password" />
+      </div>
+      <div class="field">
+        <button type="submit" class="primary">Sign in</button>
+      </div>
+    </form>
+  </main>
+</body>
+</html>
