@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}{{ task.id }}{% endblock %}
+{% block content %}
+<p class="helper"><a href="/tasks">← All tasks</a> · <a href="/sbu/{{ task.sbu_code }}">{{ task.sbu_code }} board</a></p>
+
+<div class="panel-head">
+  <h1 class="page-title"><span class="mono">{{ task.id }}</span> — {{ task.title or '(no title)' }}</h1>
+  <span class="chip chip-{{ SLUGS[task.status] }}">{{ task.status }}</span>
+</div>
+
+<div class="two-col">
+
+  <section class="block">
+    <h2>Edit task</h2>
+    <form method="post" action="/api/tasks/{{ task.id }}/edit" class="stack-form">
+      <div class="field"><label for="title">Title</label><input id="title" name="title" value="{{ task.title }}" required /></div>
+      <div class="field"><label for="desc">Description</label><textarea id="desc" name="description" rows="4">{{ task.description }}</textarea></div>
+      <div class="form-row">
+        <div class="field grow"><label>Status</label>
+          <select name="status">
+            {% for s in STATUSES %}<option value="{{ s }}" {{ 'selected' if task.status == s }}>{{ s }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field grow"><label>Priority</label>
+          <select name="priority">
+            {% for p in PRIORITIES %}<option value="{{ p }}" {{ 'selected' if task.priority == p }}>{{ p }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field grow"><label>Project</label>
+          <select name="project_key">
+            {% for p in projects_list %}
+            <option value="{{ p.sbu_code }}|{{ p.code }}" {{ 'selected' if task.sbu_code == p.sbu_code and task.project_code == p.code }}>{{ p.code }} — {{ p.name or p.code }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field grow"><label>Task assigned person</label>
+          <input name="owner_name" value="{{ owners.get(task.owner_person_id, '') }}" list="people-list" placeholder="Type a name" />
+          <datalist id="people-list">{% for p in people %}<option value="{{ p.name }}"></option>{% endfor %}</datalist>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field grow"><label>Start date</label><input name="start_date" type="date" value="{{ task.start_date or '' }}" /></div>
+        <div class="field grow"><label>Due date</label><input name="due_date" type="date" value="{{ task.due_date or '' }}" /></div>
+      </div>
+      <div class="form-row">
+        <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Save changes</button></div>
+      </div>
+    </form>
+    <div class="helper">Created {{ (task.created_at or '')[:16] }}{% if task.updated_at %} · Updated {{ (task.updated_at or '')[:16] }}{% endif %}</div>
+  </section>
+
+  <div>
+    <section class="block">
+      <h2>Checklist <span class="helper">{{ checklists|selectattr('is_completed')|list|length }}/{{ checklists|length }} done</span></h2>
+      {% for c in checklists %}
+      <div class="row-line check-row">
+        <form method="post" action="/api/checklist/{{ c.id }}/toggle"><button type="submit" class="check-btn {{ 'checked' if c.is_completed }}">{{ '✓' if c.is_completed else '○' }}</button></form>
+        <span class="{{ 'check-done' if c.is_completed }}">{{ c.title }}</span>
+        <form method="post" action="/api/checklist/{{ c.id }}/delete"><button type="submit" class="card-delete" title="Remove item">×</button></form>
+      </div>
+      {% else %}
+      <p class="helper">No checklist items yet. Add the first one below.</p>
+      {% endfor %}
+      <form method="post" action="/api/tasks/{{ task.id }}/checklist" class="form-row">
+        <div class="field grow"><label>New item</label><input name="title" required placeholder="e.g. Send the draft for review" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Add</button></div>
+      </form>
+    </section>
+
+    <section class="block">
+      <h2>Tags</h2>
+      <div class="row-line tag-row">
+        {% for t in tags %}
+        <span class="tag-chip" style="background: {{ t.color or '#7C5CD6' }}">{{ t.name }}
+          <form method="post" action="/api/tasks/{{ task.id }}/tags/{{ t.id }}/remove" class="inline"><button type="submit" class="tag-x" title="Remove tag">×</button></form>
+        </span>
+        {% else %}
+        <span class="helper">No tags yet.</span>
+        {% endfor %}
+      </div>
+      <form method="post" action="/api/tasks/{{ task.id }}/tags" class="form-row">
+        <div class="field grow"><label>Add tag</label><input name="name" required placeholder="e.g. urgent, design" /></div>
+        <div class="field"><label>Color</label>
+          <select name="color">
+            <option value="#7C5CD6">Purple</option>
+            <option value="#239342">Green</option>
+            <option value="#2F6FE4">Blue</option>
+            <option value="#F59E0B">Amber</option>
+            <option value="#DC2626">Red</option>
+            <option value="#6B7280">Grey</option>
+          </select>
+        </div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Add</button></div>
+      </form>
+    </section>
+
+    <section class="block">
+      <h2>Comments</h2>
+      {% for c in comments %}
+      <div class="comment">
+        <div class="helper">{{ (c.created_at or '')[:16] }}</div>
+        <p>{{ c.body }}</p>
+      </div>
+      {% else %}
+      <p class="helper">No comments yet.</p>
+      {% endfor %}
+      <form method="post" action="/api/tasks/{{ task.id }}/comments" class="form-row">
+        <div class="field grow"><label>Add a comment</label><input name="body" required placeholder="Write something…" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Add</button></div>
+      </form>
+    </section>
+  </div>
+</div>
+
+<section class="block">
+  <h2>Actions</h2>
+  <div class="form-row">
+    <form method="post" action="/api/tasks/{{ task.id }}/duplicate"><button type="submit">Duplicate task</button></form>
+    {% if task.archived_at %}
+    <form method="post" action="/api/tasks/{{ task.id }}/restore"><button type="submit" class="primary">Restore from archive</button></form>
+    {% else %}
+    <form method="post" action="/api/tasks/{{ task.id }}/archive"><button type="submit">Archive</button></form>
+    {% endif %}
+    <form method="post" action="/api/tasks/{{ task.id }}/delete" onsubmit="return confirm('Delete {{ task.id }} permanently? This cannot be undone.')"><button type="submit" class="danger">Delete permanently</button></form>
+  </div>
+</section>
+{% endblock %}
