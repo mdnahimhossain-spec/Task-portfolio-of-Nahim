@@ -58,11 +58,15 @@ CREATE TABLE IF NOT EXISTS task (
     title TEXT NOT NULL DEFAULT '',
     description TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'Pending',
+    priority TEXT NOT NULL DEFAULT 'None',
     owner_person_id INTEGER,
     due_date TEXT,
+    start_date TEXT,
     created_at TEXT NOT NULL,
     completed_at TEXT,
-    archived_at TEXT
+    archived_at TEXT,
+    updated_at TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS waiting_on (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -86,6 +90,47 @@ CREATE TABLE IF NOT EXISTS weekly_review (
     slipped TEXT NOT NULL DEFAULT '',
     decisions TEXT NOT NULL DEFAULT '',
     next_priorities TEXT NOT NULL DEFAULT ''
+);
+"""
+
+NEW_COLUMNS = [
+    ("priority", "TEXT NOT NULL DEFAULT 'None'"),
+    ("start_date", "TEXT"),
+    ("updated_at", "TEXT"),
+    ("sort_order", "INTEGER NOT NULL DEFAULT 0"),
+]
+
+NEW_TABLES_SQL = """
+CREATE TABLE IF NOT EXISTS checklist_item (
+    id {pk},
+    task_id TEXT NOT NULL REFERENCES task(id) ON DELETE CASCADE,
+    title TEXT NOT NULL DEFAULT '',
+    is_completed INTEGER NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS comment (
+    id {pk},
+    task_id TEXT NOT NULL REFERENCES task(id) ON DELETE CASCADE,
+    body TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tag (
+    id {pk},
+    name TEXT NOT NULL UNIQUE,
+    color TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS task_tag (
+    task_id TEXT NOT NULL REFERENCES task(id) ON DELETE CASCADE,
+    tag_id INTEGER NOT NULL REFERENCES tag(id) ON DELETE CASCADE,
+    PRIMARY KEY (task_id, tag_id)
+);
+CREATE TABLE IF NOT EXISTS note (
+    id {pk},
+    title TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL DEFAULT '',
+    pinned_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT
 );
 """
 
@@ -210,11 +255,37 @@ def init_db(target):
                 conn.execute(stmt)
         conn.commit()
         conn.close()
+        migrate(target)
         return
     path = Path(target)
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = connect(target)
     conn.executescript(SCHEMA_SQLITE)
+    conn.commit()
+    conn.close()
+    migrate(target)
+
+
+def migrate(target):
+    """Additive migrations only: new columns and new tables. Never drops data."""
+    conn = connect(target)
+    if is_pg(target):
+        cols = {r["column_name"] for r in conn.execute(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name = 'task'").fetchall()}
+        pk = "SERIAL PRIMARY KEY"
+    else:
+        cols = {r["name"] for r in conn.execute(
+            "PRAGMA table_info(task)").fetchall()}
+        pk = "INTEGER PRIMARY KEY AUTOINCREMENT"
+    for name, ddl in NEW_COLUMNS:
+        if name not in cols:
+            conn.execute(f"ALTER TABLE task ADD COLUMN {name} {ddl}")
+            conn.commit()
+    for stmt in NEW_TABLES_SQL.format(pk=pk).split(";"):
+        stmt = stmt.strip()
+        if stmt:
+            conn.execute(stmt)
     conn.commit()
     conn.close()
 
