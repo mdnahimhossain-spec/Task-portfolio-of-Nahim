@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Projects{% endblock %}
+{% block content %}
+<h1 class="page-title">Projects</h1>
+<p class="page-sub">All active projects with their progress.</p>
+
+{% if cards %}
+<div class="grid-3">
+  {% for c in cards %}
+  <section class="block">
+    <h2><span class="mono">{{ c.p.code }}</span> — {{ c.p.name or 'Untitled' }}</h2>
+    <div class="helper">{{ sbu_names.get(c.p.sbu_code, c.p.sbu_code) }}</div>
+    <div class="p-counts">{{ c.done }}/{{ c.total }} done{% if c.overdue %} · <span class="due-overdue">{{ c.overdue }} overdue</span>{% endif %}</div>
+    <div class="bar"><div class="bar-fill{{ ' partial' if c.done < c.total }}" style="width: {{ (c.done / c.total * 100) | round | int if c.total else 0 }}%"></div></div>
+    <p><a href="/sbu/{{ c.p.sbu_code }}?project={{ c.p.code }}">Open board →</a></p>
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+<p class="helper">No projects yet. Add one in <a href="/registries">Registries</a>.</p>
+{% endif %}
+{% endblock %}
