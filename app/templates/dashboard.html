@@ -1,62 +1,50 @@
 {% extends "base.html" %}
-{% block title %}Dashboard{% endblock %}
+{% block title %}Overview{% endblock %}
 {% block content %}
-<h1 class="page-title">Dashboard</h1>
-<p class="page-sub">Every SBU at a glance — counts, this week's deadlines and what needs a decision.</p>
+<h1 class="page-title">{{ greeting }}</h1>
+<p class="page-sub">{{ today.strftime('%A, %d %B %Y') }} · Here's where things stand.</p>
 
 <section class="kpi-grid" aria-label="Summary">
-  <div class="kpi kpi-total"><div class="kpi-num">{{ data.total }}</div><div class="kpi-label">Total tasks</div></div>
-  <div class="kpi kpi-pending"><div class="kpi-num">{{ data.totals.get('Pending', 0) }}</div><div class="kpi-label">Pending</div></div>
-  <div class="kpi kpi-progress"><div class="kpi-num">{{ data.totals.get('In Progress', 0) }}</div><div class="kpi-label">In progress</div></div>
-  <div class="kpi kpi-review"><div class="kpi-num">{{ data.totals.get('In Review', 0) }}</div><div class="kpi-label">In review</div></div>
-  <div class="kpi kpi-done"><div class="kpi-num">{{ data.totals.get('Completed', 0) }}</div><div class="kpi-label">Completed</div></div>
-  <div class="kpi kpi-blocked"><div class="kpi-num">{{ data.totals.get('Blocked', 0) }}</div><div class="kpi-label">Blocked</div></div>
+  <div class="kpi kpi-total"><div class="kpi-num">{{ open_tasks }}</div><div class="kpi-label">Open tasks</div></div>
+  <div class="kpi kpi-done"><div class="kpi-num">{{ completed_week }}</div><div class="kpi-label">Done this week</div></div>
   <div class="kpi kpi-overdue"><div class="kpi-num">{{ data.overdue }}</div><div class="kpi-label">Overdue</div></div>
+  <div class="kpi kpi-progress"><div class="kpi-num">{{ data.total }}</div><div class="kpi-label">Total tasks</div></div>
 </section>
 
 <div class="grid-3">
-
   <section class="block">
-    <h2>Counts by SBU</h2>
-    {% if data.counts %}
-    <table>
-      <thead>
-        <tr><th>SBU</th>{% for s in STATUSES %}<th>{{ s }}</th>{% endfor %}</tr>
-      </thead>
-      <tbody>
-        {% for code, buckets in data.counts.items() %}
-        <tr>
-          <td><strong>{{ code }}</strong><div class="helper">{{ sbu_names.get(code, '') }}</div></td>
-          {% for s in STATUSES %}
-          <td>
-            {% if buckets.get(s, 0) > 0 %}
-            <span class="chip chip-{{ SLUGS[s] }}">{{ buckets.get(s, 0) }}</span>
-            {% else %}<span class="chip-empty">0</span>{% endif %}
-          </td>
-          {% endfor %}
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    {% else %}
-    <p class="helper">No SBUs yet. Add one in <a href="/registries">Registries</a>.</p>
-    {% endif %}
-  </section>
-
-  <section class="block">
-    <h2>Due this week</h2>
+    <h2>Today's focus</h2>
     {% if data.due_week %}
     <ul class="plain-list">
       {% for t in data.due_week %}
       <li>
-        <div class="row-line"><span class="chip chip-{{ SLUGS[t.status] }}">{{ t.status }}</span><strong class="mono">{{ t.id }}</strong></div>
-        <div class="helper">{{ t.title or '(no title)' }}</div>
-        <div class="helper">Due {{ t.due_date }}{% if t.due_date == today.isoformat() %} · today{% endif %}</div>
+        <div class="row-line">
+          <span class="chip chip-{{ SLUGS[t.status] }}">{{ t.status }}</span>
+          <a href="/task/{{ t.id }}"><strong class="mono">{{ t.id }}</strong> {{ t.title or '(no title)' }}</a>
+        </div>
+        <div class="helper">Due {{ t.due_date }}{% if t.due_date == today.isoformat() %} · today{% endif %} · {{ sbu_names.get(t.sbu_code, t.sbu_code) }}</div>
       </li>
       {% endfor %}
     </ul>
     {% else %}
-    <p class="helper">Nothing due in the next 7 days.</p>
+    <p class="helper">Nothing due in the next 7 days. Enjoy the calm.</p>
+    {% endif %}
+  </section>
+
+  <section class="block">
+    <h2>Project progress</h2>
+    {% if proj_progress %}
+    <ul class="plain-list">
+      {% for c in proj_progress %}
+      <li>
+        <div class="row-line"><strong class="mono">{{ c.p.code }}</strong> <span class="helper">{{ c.p.name or c.p.code }}</span></div>
+        <div class="helper">{{ c.done }}/{{ c.total }} done{% if c.total %}{% set pct = (c.done / c.total * 100) | round | int %}{% endif %}</div>
+        <div class="bar"><div class="bar-fill{{ ' partial' if c.done < c.total }}" style="width: {{ pct if c.total else 0 }}%"></div></div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="helper">No projects yet. Add one in <a href="/registries">Registries</a>.</p>
     {% endif %}
   </section>
 
@@ -69,17 +57,49 @@
         <div class="row-line">
           {% if t.status == 'Blocked' %}<span class="chip chip-blocked">Blocked</span>
           {% else %}<span class="chip chip-blocked">Overdue</span>{% endif %}
-          <strong class="mono">{{ t.id }}</strong>
+          <a href="/task/{{ t.id }}"><strong class="mono">{{ t.id }}</strong></a>
         </div>
         <div class="helper">{{ t.title or '(no title)' }}</div>
-        <div class="helper">Due {{ t.due_date or '—' }} · <a href="/sbu/{{ t.sbu_code }}">open {{ t.sbu_code }} board</a></div>
       </li>
       {% endfor %}
     </ul>
     {% else %}
-    <p class="helper">Nothing blocked or overdue. Nothing needs a decision.</p>
+    <p class="helper">Nothing blocked or overdue.</p>
     {% endif %}
   </section>
-
 </div>
+
+<section class="block">
+  <h2>Completion trend · last 7 days</h2>
+  <div class="trend">
+    {% for day, n in trend.items() %}
+    <div class="trend-col">
+      <div class="trend-bar" style="height: {{ (n * 22) if n else 3 }}px" title="{{ day }}: {{ n }} completed"></div>
+      <div class="trend-num">{{ n }}</div>
+      <div class="trend-day">{{ day[8:10] }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="block">
+  <h2>Counts by SBU</h2>
+  {% if data.counts %}
+  <table>
+    <thead><tr><th>SBU</th>{% for s in STATUSES %}<th>{{ s }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for code, buckets in data.counts.items() %}
+      <tr>
+        <td><strong>{{ code }}</strong><div class="helper">{{ sbu_names.get(code, '') }}</div></td>
+        {% for s in STATUSES %}
+        <td>{% if buckets.get(s, 0) > 0 %}<span class="chip chip-{{ SLUGS[s] }}">{{ buckets.get(s, 0) }}</span>{% else %}<span class="chip-empty">0</span>{% endif %}</td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="helper">No SBUs yet. Add one in <a href="/registries">Registries</a>.</p>
+  {% endif %}
+</section>
 {% endblock %}
