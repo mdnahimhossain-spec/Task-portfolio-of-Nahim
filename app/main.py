@@ -7,6 +7,7 @@ import os
 import sqlite3
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import List
 from urllib.parse import urlencode
 
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -269,6 +270,26 @@ def create_app(db_path=None):
             rows.sort(key=lambda t: (t["title"].lower(), t["id"]))
         if order == "desc":
             rows.reverse()
+        group = request.query_params.get("group", "").strip()
+        groups = []
+        if group == "status":
+            for s in STATUSES:
+                bucket = [t for t in rows if t["status"] == s]
+                if bucket:
+                    groups.append({"label": s, "kind": "status", "items": bucket})
+        elif group == "priority":
+            for p in PRIORITIES:
+                bucket = [t for t in rows if t["priority"] == p]
+                if bucket:
+                    groups.append({"label": p, "kind": "priority", "items": bucket})
+        elif group == "project":
+            seen = {}
+            for t in rows:
+                seen.setdefault(t["project_code"], []).append(t)
+            for code, bucket in sorted(seen.items()):
+                groups.append({"label": code, "kind": "project", "items": bucket})
+        else:
+            groups = [{"label": None, "kind": "flat", "items": rows}]
         projects_all = [dict(r) for r in conn.execute(
             "SELECT * FROM project WHERE status = 'Active' ORDER BY sbu_code, code").fetchall()]
         sbus_all = [dict(r) for r in conn.execute(
@@ -276,10 +297,11 @@ def create_app(db_path=None):
         owners, projects, sbu_names = task_meta(conn)
         conn.close()
         return render(request, "tasks.html", {
-            "tasks": rows, "projects_all": projects_all, "sbus_all": sbus_all,
+            "tasks": rows, "groups": groups, "projects_all": projects_all, "sbus_all": sbus_all,
             "owners": owners, "projects": projects, "sbu_names": sbu_names,
             "q": q, "status_f": status_f, "proj_f": proj_f, "sbu_f": sbu_f,
-            "prio_f": prio_f, "sort": sort, "order": order, "today": today().isoformat(),
+            "prio_f": prio_f, "sort": sort, "order": order, "group": group,
+            "today": today().isoformat(),
         }, "tasks")
 
     @app.get("/projects", response_class=HTMLResponse)
@@ -330,6 +352,172 @@ def create_app(db_path=None):
             "q": q, "results": results, "owners": owners, "projects": projects,
             "sbu_names": sbu_names,
         }, "search")
+
+    # ---------------- Notes ----------------
+
+    @app.get("/notes", response_class=HTMLResponse)
+    def notes_view(request: Request):
+        conn = connect(app.state.db_path)
+        rows = [dict(r) for r in conn.execute(
+            "SELECT * FROM note ORDER BY pinned_at IS NULL, pinned_at DESC, "
+            "COALESCE(updated_at, created_at) DESC, id DESC").fetchall()]
+        conn.close()
+        return render(request, "notes.html", {"notes": rows}, "notes")
+
+    @app.post("/api/notes")
+    def add_note(title: str = Form(""), content: str = Form("")):
+        conn = connect(app.state.db_path)
+        with conn:
+            conn.execute(
+                "INSERT INTO note (title, content, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                (title, content, now_iso(), now_iso()))
+        conn.close()
+        return redirect_with("/notes", "Note saved.")
+
+    @app.post("/api/notes/{note_id}/edit")
+    def edit_note(note_id: int, title: str = Form(""), content: str = Form("")):
+        conn = connect(app.state.db_path)
+        with conn:
+            conn.execute(
+                "UPDATE note SET title = ?, content = ?, updated_at = ? WHERE id = ?",
+                (title, content, now_iso(), note_id))
+        conn.close()
+        return redirect_with("/notes", "Note updated.")
+
+    @app.post("/api/notes/{note_id}/toggle-pin")
+    def toggle_pin(note_id: int):
+        conn = connect(app.state.db_path)
+        row = conn.execute("SELECT pinned_at FROM note WHERE id = ?", (note_id,)).fetchone()
+        if row is None:
+            conn.close()
+            raise HTTPException(404, "Note not found")
+        with conn:
+            conn.execute(
+                "UPDATE note SET pinned_at = ? WHERE id = ?",
+                (None if row["pinned_at"] else now_iso(), note_id))
+        conn.close()
+        return redirect_with("/notes", "Note pin toggled.")
+
+    @app.post("/api/notes/{note_id}/delete")
+    def delete_note(note_id: int):
+        conn = connect(app.state.db_path)
+        with conn:
+            conn.execute("DELETE FROM note WHERE id = ?", (note_id,))
+        conn.close()
+        return redirect_with("/notes", "Note deleted.")
+
+    # ---------------- Inbox (unsorted capture) ----------------
+
+    @app.get("/inbox", response_class=HTMLResponse)
+    def inbox_view(request: Request):
+        conn = connect(app.state.db_path)
+        unsorted = [dict(r) for r in conn.execute(
+            "SELECT * FROM task WHERE archived_at IS NULL AND status = 'Pending' "
+            "AND due_date IS NULL ORDER BY created_at DESC, id DESC").fetchall()]
+        recent_done = [dict(r) for r in conn.execute(
+            "SELECT * FROM task WHERE archived_at IS NULL AND status = 'Completed' "
+            "ORDER BY completed_at DESC LIMIT 5").fetchall()]
+        owners, projects, sbu_names = task_meta(conn)
+        conn.close()
+        return render(request, "inbox.html", {
+            "unsorted": unsorted, "recent_done": recent_done,
+            "owners": owners, "projects": projects, "sbu_names": sbu_names,
+        }, "inbox")
+
+    # ---------------- Analytics ----------------
+
+    @app.get("/analytics", response_class=HTMLResponse)
+    def analytics_view(request: Request):
+        conn = connect(app.state.db_path)
+        t = today()
+        days = [t - timedelta(days=i) for i in range(13, -1, -1)]
+        trend = []
+        for d in days:
+            n = conn.execute(
+                "SELECT COUNT(*) c FROM task WHERE completed_at LIKE ?",
+                (d.isoformat() + "%",)).fetchone()["c"]
+            trend.append({"day": d.isoformat(), "n": n})
+        status_counts = [dict(r) for r in conn.execute(
+            "SELECT status, COUNT(*) c FROM task WHERE archived_at IS NULL "
+            "GROUP BY status ORDER BY status").fetchall()]
+        priority_counts = [dict(r) for r in conn.execute(
+            "SELECT priority, COUNT(*) c FROM task WHERE archived_at IS NULL "
+            "GROUP BY priority ORDER BY priority").fetchall()]
+        total = conn.execute(
+            "SELECT COUNT(*) c FROM task WHERE archived_at IS NULL").fetchone()["c"]
+        completed = conn.execute(
+            "SELECT COUNT(*) c FROM task WHERE archived_at IS NULL AND status = 'Completed'").fetchone()["c"]
+        overdue = conn.execute(
+            "SELECT COUNT(*) c FROM task WHERE archived_at IS NULL AND status != 'Completed' "
+            "AND due_date IS NOT NULL AND due_date < ?", (t.isoformat(),)).fetchone()["c"]
+        projects = [dict(r) for r in conn.execute(
+            "SELECT * FROM project WHERE status = 'Active' ORDER BY sbu_code, code").fetchall()]
+        proj_progress = []
+        for p in projects:
+            tn = conn.execute(
+                "SELECT COUNT(*) c FROM task WHERE project_code = ? AND archived_at IS NULL",
+                (p["code"],)).fetchone()["c"]
+            dn = conn.execute(
+                "SELECT COUNT(*) c FROM task WHERE project_code = ? AND status = 'Completed' AND archived_at IS NULL",
+                (p["code"],)).fetchone()["c"]
+            proj_progress.append({"p": p, "total": tn, "done": dn})
+        conn.close()
+        max_n = max([x["n"] for x in trend] + [1])
+        max_status = max([r["c"] for r in status_counts] + [1])
+        max_prio = max([r["c"] for r in priority_counts] + [1])
+        rate = round(completed / total * 100) if total else 0
+        return render(request, "analytics.html", {
+            "trend": trend, "status_counts": status_counts,
+            "priority_counts": priority_counts, "proj_progress": proj_progress,
+            "total": total, "completed": completed, "overdue": overdue,
+            "rate": rate, "max_n": max_n, "max_status": max_status, "max_prio": max_prio,
+            "today": t,
+        }, "analytics")
+
+    # ---------------- Settings ----------------
+
+    @app.get("/settings", response_class=HTMLResponse)
+    def settings_view(request: Request):
+        return render(request, "settings.html", {}, "settings")
+
+    # ---------------- Bulk actions ----------------
+
+    @app.post("/api/tasks/bulk")
+    def bulk_tasks(ids: List[str] = Form(...), action: str = Form(...), value: str = Form("")):
+        conn = connect(app.state.db_path)
+        ids = [i for i in ids if i]
+        if not ids:
+            conn.close()
+            return redirect_with("/tasks", "Select at least one task.")
+        n = 0
+        with conn:
+            if action == "status" and value in STATUSES:
+                for tid in ids:
+                    cur = conn.execute(
+                        "UPDATE task SET status = ?, completed_at = CASE WHEN ? = 'Completed' "
+                        "THEN COALESCE(completed_at, ?) END, updated_at = ? WHERE id = ?",
+                        (value, value, now_iso(), now_iso(), tid))
+                    n += cur.rowcount
+            elif action == "priority" and value in PRIORITIES:
+                for tid in ids:
+                    cur = conn.execute(
+                        "UPDATE task SET priority = ?, updated_at = ? WHERE id = ?",
+                        (value, now_iso(), tid))
+                    n += cur.rowcount
+            elif action == "archive":
+                for tid in ids:
+                    cur = conn.execute(
+                        "UPDATE task SET archived_at = ? WHERE id = ?", (now_iso(), tid))
+                    n += cur.rowcount
+            elif action == "delete":
+                for tid in ids:
+                    cur = conn.execute("DELETE FROM task WHERE id = ?", (tid,))
+                    n += cur.rowcount
+            else:
+                conn.close()
+                return redirect_with("/tasks", "Unknown bulk action.")
+        conn.close()
+        return redirect_with("/tasks", f"{n} task(s) updated.")
 
     # ---------------- Task detail ----------------
 
