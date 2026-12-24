@@ -190,7 +190,8 @@ def create_app(db_path=None):
         })
 
     @app.post("/login")
-    def login_submit(password: str = Form(""), next_: str = Form("/")):
+    def login_submit(password: str = Form(""),
+                     next_: str = Form("/", alias="next")):
         pw = os.environ.get("ACCESS_PASSWORD", "")
         if not pw or password != pw:
             return RedirectResponse(
