@@ -251,3 +251,48 @@ def test_project_delete(client):
     _mk(client, "AAIL", "BUSY", "Has task")
     client.post("/api/project/AAIL/BUSY/delete", follow_redirects=False)
     assert "BUSY" in client.get("/registries").text  # still there
+
+
+# ---- P0 extension tests: notes, inbox, analytics, bulk ----
+
+def test_notes_crud(client):
+    client.post("/api/notes", data={"title": "Meeting notes", "content": "Discuss Q1 plan"})
+    page = client.get("/notes").text
+    assert "Meeting notes" in page and "Discuss Q1 plan" in page
+    client.post("/api/notes/1/edit", data={"title": "Meeting notes v2", "content": "Updated"})
+    assert "Meeting notes v2" in client.get("/notes").text
+    client.post("/api/notes/1/toggle-pin")
+    assert "Pinned" in client.get("/notes").text
+    client.post("/api/notes/1/delete")
+    assert "Meeting notes v2" not in client.get("/notes").text
+
+
+def test_inbox_and_analytics_pages(client):
+    _mk(client, "AAIL", "DEC", "Unsorted item")
+    inbox = client.get("/inbox").text
+    assert "Unsorted item" in inbox  # pending, no due date
+    analytics = client.get("/analytics")
+    assert analytics.status_code == 200
+    assert "By status" in analytics.text and "By priority" in analytics.text
+
+
+def test_bulk_actions(client):
+    _mk(client, "AAIL", "DEC", "Bulk A")
+    _mk(client, "AAIL", "DEC", "Bulk B")
+    r = client.post("/api/tasks/bulk", data={
+        "ids": ["AAIL-DEC-01", "AAIL-DEC-02"],
+        "action": "status", "value": "In Review"}, follow_redirects=False)
+    assert r.status_code == 303
+    page = client.get("/tasks?status=In+Review").text
+    assert "Bulk A" in page and "Bulk B" in page
+    # archive both
+    client.post("/api/tasks/bulk", data={
+        "ids": ["AAIL-DEC-01", "AAIL-DEC-02"],
+        "action": "archive", "value": ""}, follow_redirects=False)
+    assert "Bulk A" not in client.get("/tasks").text
+
+
+def test_grouping_view(client):
+    _mk(client, "AAIL", "DEC", "Grouped task")
+    page = client.get("/tasks?group=status").text
+    assert "group-heading" in page
