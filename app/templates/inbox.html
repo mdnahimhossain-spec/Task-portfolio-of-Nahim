@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Inbox{% endblock %}
+{% block content %}
+<h1 class="page-title">Inbox</h1>
+<p class="page-sub">Unsorted capture — pending tasks without a due date. Sort them when you're ready.</p>
+
+<section class="block">
+  <h2>Quick capture</h2>
+  <form method="post" action="/api/quick-add" class="form-row">
+    <div class="field grow"><label>Task title</label><input name="title" required placeholder="Capture a thought as a task…" /></div>
+    <div class="field"><label>Project</label>
+      <select name="project_key" required>
+        {% for p in quick_projects %}<option value="{{ p.sbu_code }}|{{ p.code }}">{{ p.code }} — {{ p.name or p.code }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Add to inbox</button></div>
+  </form>
+</section>
+
+<section class="block">
+  <h2>Needs sorting <span class="chip chip-pending">{{ unsorted|length }}</span></h2>
+  {% if unsorted %}
+  <ul class="plain-list">
+    {% for t in unsorted %}
+    <li>
+      <div class="row-line">
+        <span class="chip chip-prio-{{ PRIORITY_SLUGS.get(t.priority, 'none') }}">{{ t.priority }}</span>
+        <a href="/task/{{ t.id }}"><strong class="mono">{{ t.id }}</strong> {{ t.title or '(no title)' }}</a>
+      </div>
+      <div class="helper">{{ projects.get(t.sbu_code + '|' + t.project_code, t.project_code) }} · created {{ (t.created_at or '')[:10] }} · <a href="/task/{{ t.id }}">set due date →</a></div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="helper">Inbox zero! Everything has a due date. 🧘</p>
+  {% endif %}
+</section>
+
+<section class="block">
+  <h2>Recently completed</h2>
+  {% if recent_done %}
+  <ul class="plain-list">
+    {% for t in recent_done %}
+    <li class="done-row">
+      <span class="chip chip-completed">Done</span>
+      <a href="/task/{{ t.id }}"><strong class="mono">{{ t.id }}</strong> {{ t.title or '(no title)' }}</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="helper">Nothing completed yet.</p>
+  {% endif %}
+</section>
+{% endblock %}
