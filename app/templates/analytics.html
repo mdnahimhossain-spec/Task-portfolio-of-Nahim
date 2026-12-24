@@ -28,33 +28,33 @@
   <section class="block">
     <h2>By status</h2>
     {% for r in status_counts %}
-    <div class="dist-row">
+    <a class="dist-row dist-link" href="/tasks?status={{ r.status }}">
       <span class="chip chip-{{ SLUGS[r.status] }}">{{ r.status }}</span>
       <div class="bar"><div class="bar-fill" style="width: {{ (r.c / max_status * 100) | round | int }}%"></div></div>
       <span class="mono dist-num">{{ r.c }}</span>
-    </div>
+    </a>
     {% endfor %}
   </section>
 
   <section class="block">
     <h2>By priority</h2>
     {% for r in priority_counts %}
-    <div class="dist-row">
+    <a class="dist-row dist-link" href="/tasks?priority={{ r.priority }}">
       <span class="chip chip-prio-{{ PRIORITY_SLUGS.get(r.priority, 'none') }}">{{ r.priority }}</span>
       <div class="bar"><div class="bar-fill partial" style="width: {{ (r.c / max_prio * 100) | round | int }}%"></div></div>
       <span class="mono dist-num">{{ r.c }}</span>
-    </div>
+    </a>
     {% endfor %}
   </section>
 
   <section class="block">
     <h2>Project progress</h2>
     {% for c in proj_progress %}
-    <div class="dist-row">
+    <a class="dist-row dist-link" href="/sbu/{{ c.p.sbu_code }}?project={{ c.p.code }}">
       <span class="mono">{{ c.p.code }}</span>
       <div class="bar"><div class="bar-fill{{ ' partial' if c.done < c.total }}" style="width: {{ (c.done / c.total * 100) | round | int if c.total else 0 }}%"></div></div>
       <span class="mono dist-num">{{ c.done }}/{{ c.total }}</span>
-    </div>
+    </a>
     {% endfor %}
   </section>
 </div>
