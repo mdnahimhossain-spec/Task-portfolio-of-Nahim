@@ -13,7 +13,11 @@
 
 <section class="block">
   <h2>Completed tasks · last 14 days</h2>
-  <div class="trend trend-tall">
+  {% set fourteen_total = trend | sum(attribute='n') %}
+  {% if fourteen_total == 0 %}
+  <p class="helper">No tasks completed in the last 14 days.</p>
+  {% else %}
+  <div class="trend trend-tall" role="img" aria-label="{{ fourteen_total }} tasks completed in the last 14 days">
     {% for d in trend %}
     <div class="trend-col">
       <div class="trend-bar" style="height: {{ (d.n / max_n * 140) | round | int if d.n else 3 }}px" title="{{ d.day }}: {{ d.n }} completed"></div>
@@ -22,6 +26,7 @@
     </div>
     {% endfor %}
   </div>
+  {% endif %}
 </section>
 
 <div class="grid-3">
