@@ -15,7 +15,7 @@
       </select>
       <span class="helper">Which project this task belongs to.</span>
     </div>
-    <div class="field"><label for="owner">Task assigned person</label>
+    <div class="field"><label for="owner">Assigned by</label>
       <input id="owner" name="owner_name" list="people-list" placeholder="Type a name" autocomplete="off" />
       <datalist id="people-list">
         {% for p in people %}<option value="{{ p.name }}"></option>{% endfor %}
@@ -36,7 +36,7 @@
     </select>
     <span class="helper">Show only tasks of this project.</span>
   </label>
-  <label>Task assigned person
+  <label>Assigned by
     <select name="owner" class="auto-submit">
       <option value="">All</option>
       {% for p in people %}<option value="{{ p.id }}" {{ 'selected' if own_f == p.id|string }}>{{ p.name }}</option>{% endfor %}
@@ -72,7 +72,7 @@
           <div class="card-meta">
             <span>{{ owners.get(t.owner_person_id, '') }}</span>
             <span class="chip chip-prio-{{ PRIORITY_SLUGS.get(t.priority, 'none') }}">{{ t.priority }}</span>
-            <span class="{{ 'due-overdue' if t.due_date and t.due_date < today and t.status != 'Completed' }}">{{ t.due_date or 'No due date' }}</span>
+            <span class="{{ 'due-overdue' if t.due_date and t.due_date < today and t.status != 'Completed' }}">{{ t.due_date|fmt_d if t.due_date else 'No due date' }}</span>
           </div>
           <div class="card-meta"><a href="/task/{{ t.id }}" class="helper">Open details →</a></div>
         </article>
