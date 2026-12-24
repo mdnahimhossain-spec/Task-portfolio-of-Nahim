@@ -110,6 +110,34 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
+  // ---- PWA: service worker registration + install prompt ----
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("/static/sw.js").catch(function () {});
+    });
+  }
+  let installPrompt = null;
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    installPrompt = e;
+    const btn = document.getElementById("installBtn");
+    if (btn) btn.hidden = false;
+  });
+  const installBtn = document.getElementById("installBtn");
+  if (installBtn) {
+    installBtn.addEventListener("click", async function () {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      await installPrompt.userChoice;
+      installPrompt = null;
+      installBtn.hidden = true;
+    });
+  }
+  window.addEventListener("appinstalled", function () {
+    const btn = document.getElementById("installBtn");
+    if (btn) btn.hidden = true;
+  });
+
   // ---- H1: typed confirmation for permanent delete (client side; server enforces too) ----
   document.querySelectorAll("form[data-typed-confirm]").forEach(function (form) {
     form.addEventListener("submit", function (e) {
