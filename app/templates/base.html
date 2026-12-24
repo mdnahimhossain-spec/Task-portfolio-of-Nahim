@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{% block title %}Task Manager{% endblock %} · AKIJ Automobiles</title>
+  <title>{% block title %}Task Manager{% endblock %} · Akij Resource</title>
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
@@ -25,19 +25,43 @@
   <div class="layout">
     <aside class="sidebar">
       <nav>
-        <a href="/" class="{{ 'active' if page == 'dashboard' }}">Dashboard</a>
-        <div class="nav-label">SBU boards</div>
+        <form action="/search" method="get" class="side-search">
+          <input type="search" name="q" placeholder="Search tasks, projects…" aria-label="Search" />
+        </form>
+
+        <details class="quick-add">
+          <summary>＋ Quick add task</summary>
+          <form method="post" action="/api/quick-add" class="quick-add-form">
+            <input name="title" placeholder="Task title" required />
+            <select name="project_key" required>
+              {% for p in quick_projects %}
+              <option value="{{ p.sbu_code }}|{{ p.code }}">{{ p.code }} — {{ p.name or p.code }}</option>
+              {% endfor %}
+            </select>
+            <button type="submit" class="primary">Add task</button>
+          </form>
+        </details>
+
+        <div class="nav-label">Personal</div>
+        <a href="/" class="{{ 'active' if page == 'dashboard' }}">Overview</a>
+        <a href="/today" class="{{ 'active' if page == 'today' }}">Today</a>
+        <a href="/upcoming" class="{{ 'active' if page == 'upcoming' }}">Upcoming</a>
+        <a href="/calendar" class="{{ 'active' if page == 'calendar' }}">Calendar</a>
+        <a href="/tasks" class="{{ 'active' if page in ('tasks', 'task-detail') }}">All tasks</a>
+        <a href="/projects" class="{{ 'active' if page == 'projects' }}">Projects</a>
+
+        <div class="nav-label">Workspace · AKIJ</div>
         {% for s in sbus %}
         <a href="/sbu/{{ s['code'] }}" class="{{ 'active' if page == 'kanban' and current_sbu == s['code'] }}">{{ s['code'] }} — {{ s['company_name'] or 'New SBU' }}</a>
         {% endfor %}
         {% if not sbus %}
         <a href="/registries" class="muted-link">No SBUs yet — add one in Registries</a>
         {% endif %}
-        <div class="nav-label">Workspace</div>
         <a href="/waiting" class="{{ 'active' if page == 'waiting' }}">Waiting on</a>
         <a href="/ideas" class="{{ 'active' if page == 'ideas' }}">Ideas</a>
         <a href="/review" class="{{ 'active' if page == 'review' }}">Weekly review</a>
         <a href="/archive" class="{{ 'active' if page == 'archive' }}">Archive</a>
+
         <div class="nav-label">Setup</div>
         <a href="/registries" class="{{ 'active' if page == 'registries' }}">Registries</a>
       </nav>
