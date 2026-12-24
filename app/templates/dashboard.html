@@ -5,10 +5,10 @@
 <p class="page-sub">{{ today.strftime('%A, %d %B %Y') }} · Here's where things stand.</p>
 
 <section class="kpi-grid" aria-label="Summary">
-  <div class="kpi kpi-total"><div class="kpi-num">{{ open_tasks }}</div><div class="kpi-label">Open tasks</div></div>
-  <div class="kpi kpi-done"><div class="kpi-num">{{ completed_week }}</div><div class="kpi-label">Done this week</div></div>
-  <div class="kpi kpi-overdue"><div class="kpi-num">{{ data.overdue }}</div><div class="kpi-label">Overdue</div></div>
-  <div class="kpi kpi-progress"><div class="kpi-num">{{ data.total }}</div><div class="kpi-label">Total tasks</div></div>
+  <a class="kpi kpi-total kpi-link" href="/tasks?open=1"><div class="kpi-num">{{ open_tasks }}</div><div class="kpi-label">Open tasks</div></a>
+  <a class="kpi kpi-done kpi-link" href="/tasks?status=Completed"><div class="kpi-num">{{ completed_week }}</div><div class="kpi-label">Done this week</div></a>
+  <a class="kpi kpi-overdue kpi-link" href="/tasks?overdue=1"><div class="kpi-num">{{ data.overdue }}</div><div class="kpi-label">Overdue</div></a>
+  <a class="kpi kpi-progress kpi-link" href="/tasks"><div class="kpi-num">{{ data.total }}</div><div class="kpi-label">Total tasks</div></a>
 </section>
 
 <div class="grid-3">
@@ -37,9 +37,11 @@
     <ul class="plain-list">
       {% for c in proj_progress %}
       <li>
-        <div class="row-line"><strong class="mono">{{ c.p.code }}</strong> <span class="helper">{{ c.p.name or c.p.code }}</span></div>
-        <div class="helper">{{ c.done }}/{{ c.total }} done{% if c.total %}{% set pct = (c.done / c.total * 100) | round | int %}{% endif %}</div>
-        <div class="bar"><div class="bar-fill{{ ' partial' if c.done < c.total }}" style="width: {{ pct if c.total else 0 }}%"></div></div>
+        <a class="dist-link" href="/sbu/{{ c.p.sbu_code }}?project={{ c.p.code }}">
+          <div class="row-line"><strong class="mono">{{ c.p.code }}</strong> <span class="helper">{{ c.p.name or c.p.code }}</span></div>
+          <div class="helper">{{ c.done }}/{{ c.total }} done{% if c.total %}{% set pct = (c.done / c.total * 100) | round | int %}{% endif %}</div>
+          <div class="bar"><div class="bar-fill{{ ' partial' if c.done < c.total }}" style="width: {{ pct if c.total else 0 }}%"></div></div>
+        </a>
       </li>
       {% endfor %}
     </ul>
@@ -92,7 +94,11 @@
       <tr>
         <td><strong>{{ code }}</strong><div class="helper">{{ sbu_names.get(code, '') }}</div></td>
         {% for s in STATUSES %}
-        <td>{% if buckets.get(s, 0) > 0 %}<span class="chip chip-{{ SLUGS[s] }}">{{ buckets.get(s, 0) }}</span>{% else %}<span class="chip-empty">0</span>{% endif %}</td>
+        <td>
+          {% if buckets.get(s, 0) > 0 %}
+          <a class="chip chip-{{ SLUGS[s] }} chip-link" href="/tasks?sbu={{ code }}&status={{ s }}">{{ buckets.get(s, 0) }}</a>
+          {% else %}<span class="chip-empty">0</span>{% endif %}
+        </td>
         {% endfor %}
       </tr>
       {% endfor %}
