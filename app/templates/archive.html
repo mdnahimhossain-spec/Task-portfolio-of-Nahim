@@ -26,7 +26,7 @@
         <td>{{ t.title or '(no title)' }}</td>
         <td class="mono">{{ t.project_code }}</td>
         <td>{{ owners.get(t.owner_person_id, '—') }}</td>
-        <td class="helper">{{ (t.completed_at or '')[:10] }}</td>
+        <td class="helper">{{ t.completed_at|fmt_dt if t.completed_at else '—' }}</td>
       </tr>
       {% endfor %}
     </tbody>
