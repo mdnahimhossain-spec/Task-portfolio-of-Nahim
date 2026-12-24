@@ -110,6 +110,32 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
+  // ---- H1: typed confirmation for permanent delete (client side; server enforces too) ----
+  document.querySelectorAll("form[data-typed-confirm]").forEach(function (form) {
+    form.addEventListener("submit", function (e) {
+      const need = form.dataset.typedConfirm;
+      const input = form.querySelector('input[name="confirm"]');
+      if (!input || input.value.trim() !== need) {
+        e.preventDefault();
+        input.focus();
+        input.classList.add("confirm-error");
+        return;
+      }
+    });
+  });
+
+  // ---- global safety net: any submit that implies permanent delete asks first ----
+  document.addEventListener("submit", function (e) {
+    const chosen = [...e.target.querySelectorAll("select")].map(function (s) {
+      return s.selectedOptions[0] ? s.selectedOptions[0].textContent : "";
+    });
+    const text = [(e.submitter && e.submitter.textContent) || "",
+                  (e.submitter && e.submitter.value) || "", ...chosen].join(" ");
+    if (/delete permanently/i.test(text) && !window.confirm("Delete permanently? This cannot be undone.")) {
+      e.preventDefault();
+    }
+  }, true);
+
   async function setStatus(id, status) {
     const res = await fetch("/api/tasks/" + encodeURIComponent(id), {
       method: "PATCH",
