@@ -15,7 +15,7 @@
         <span class="chip chip-prio-{{ PRIORITY_SLUGS.get(t.priority, 'none') }}">{{ t.priority }}</span>
         <a href="/task/{{ t.id }}"><strong class="mono">{{ t.id }}</strong> {{ t.title or '(no title)' }}</a>
       </div>
-      <div class="helper">Due {{ t.due_date }} · {{ projects.get(t.sbu_code + '|' + t.project_code, t.project_code) }} · {{ owners.get(t.owner_person_id, '') }}</div>
+      <div class="helper">Due {{ t.due_date|fmt_d }} · {{ projects.get(t.sbu_code + '|' + t.project_code, t.project_code) }} · {{ owners.get(t.owner_person_id, '') }}</div>
     </li>
     {% endfor %}
   </ul>
