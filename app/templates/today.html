@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Today{% endblock %}
+{% block content %}
+<h1 class="page-title">Today</h1>
+<p class="page-sub">What needs your attention right now.</p>
+
+<section class="block">
+  <h2>Overdue <span class="chip chip-blocked">{{ overdue|length }}</span></h2>
+  {% if overdue %}
+  <ul class="plain-list">
+    {% for t in overdue %}
+    <li>
+      <div class="row-line">
+        <span class="chip chip-{{ SLUGS[t.status] }}">{{ t.status }}</span>
+        <span class="chip chip-prio-{{ PRIORITY_SLUGS.get(t.priority, 'none') }}">{{ t.priority }}</span>
+        <a href="/task/{{ t.id }}"><strong class="mono">{{ t.id }}</strong> {{ t.title or '(no title)' }}</a>
+      </div>
+      <div class="helper">Due {{ t.due_date }} · {{ projects.get(t.sbu_code + '|' + t.project_code, t.project_code) }} · {{ owners.get(t.owner_person_id, '') }}</div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="helper">Nothing overdue. 🎉</p>
+  {% endif %}
+</section>
+
+<section class="block">
+  <h2>Due today <span class="chip chip-progress">{{ due_today|length }}</span></h2>
+  {% if due_today %}
+  <ul class="plain-list">
+    {% for t in due_today %}
+    <li>
+      <div class="row-line">
+        <span class="chip chip-{{ SLUGS[t.status] }}">{{ t.status }}</span>
+        <span class="chip chip-prio-{{ PRIORITY_SLUGS.get(t.priority, 'none') }}">{{ t.priority }}</span>
+        <a href="/task/{{ t.id }}"><strong class="mono">{{ t.id }}</strong> {{ t.title or '(no title)' }}</a>
+      </div>
+      <div class="helper">{{ projects.get(t.sbu_code + '|' + t.project_code, t.project_code) }} · {{ owners.get(t.owner_person_id, '') }}</div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="helper">Nothing due today.</p>
+  {% endif %}
+</section>
+
+<section class="block">
+  <h2>Completed today <span class="chip chip-completed">{{ done_today|length }}</span></h2>
+  {% if done_today %}
+  <ul class="plain-list">
+    {% for t in done_today %}
+    <li class="done-row">
+      <span class="chip chip-completed">Done</span>
+      <a href="/task/{{ t.id }}"><strong class="mono">{{ t.id }}</strong> {{ t.title or '(no title)' }}</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="helper">Nothing completed yet today — go finish something!</p>
+  {% endif %}
+</section>
+{% endblock %}
