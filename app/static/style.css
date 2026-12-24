@@ -736,6 +736,24 @@ a.heading-link:hover { color: var(--green-text); text-decoration: underline; }
   font-size: 12px;
 }
 
+/* ---------- install button (PWA) ---------- */
+.install-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--border);
+  background: var(--green-tint);
+  color: var(--green-text);
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+.install-btn:hover { border-style: solid; border-color: var(--green); }
+
 /* ---------- responsive ---------- */
 @media (max-width: 768px) {
   .layout { display: block; min-height: auto; }
