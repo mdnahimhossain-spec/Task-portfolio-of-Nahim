@@ -4,6 +4,26 @@
 
 document.addEventListener("DOMContentLoaded", function () {
 
+  // ---- loading feedback on form submits (UX: never leave UI frozen) ----
+  document.querySelectorAll("form").forEach(function (form) {
+    form.addEventListener("submit", function () {
+      const btn = form.querySelector('button[type="submit"]:not(.card-delete):not(.tag-x)');
+      if (btn && !btn.classList.contains("is-loading")) {
+        btn.classList.add("is-loading");
+        btn.dataset.originalText = btn.textContent;
+        btn.textContent = "Saving…";
+        btn.disabled = true;
+      }
+    });
+  });
+
+  // ---- focus the flash message for keyboard/screen-reader users ----
+  const flash = document.querySelector(".flash");
+  if (flash) {
+    flash.setAttribute("tabindex", "-1");
+    flash.focus({ preventScroll: false });
+  }
+
   async function setStatus(id, status) {
     const res = await fetch("/api/tasks/" + encodeURIComponent(id), {
       method: "PATCH",
