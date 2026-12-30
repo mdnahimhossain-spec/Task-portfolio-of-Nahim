@@ -676,6 +676,12 @@ a.kpi-link {
 a.kpi-link:hover { text-decoration: none; }
 .chip-link { text-decoration: none; }
 .chip-link:hover { opacity: 0.85; }
+a.sbu-link {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+}
+a.sbu-link:hover strong { text-decoration: underline; color: var(--indigo); }
 a.dist-link {
   text-decoration: none;
   color: inherit;
