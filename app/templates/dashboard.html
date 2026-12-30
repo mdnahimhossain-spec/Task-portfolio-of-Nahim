@@ -31,7 +31,7 @@
     <tbody>
       {% for code, buckets in data.counts.items() %}
       <tr>
-        <td><strong>{{ code }}</strong><div class="helper">{{ sbu_names.get(code, '') }}</div></td>
+        <td><a class="sbu-link" href="/tasks?sbu={{ code }}"><strong>{{ code }}</strong><div class="helper">{{ sbu_names.get(code, '') }}</div></a></td>
         {% for s in STATUSES %}
         <td>
           {% if buckets.get(s, 0) > 0 %}
