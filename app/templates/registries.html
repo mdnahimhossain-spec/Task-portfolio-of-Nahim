@@ -42,7 +42,7 @@
     </tbody>
   </table>
   <form method="post" action="/api/sbu" class="form-row add-form">
-    <div class="field"><label>New SBU code (e.g. AMOT)</label><input name="code" required pattern="[A-Za-z0-9]+" title="Letters and numbers only" /><span class="helper">Short code, letters and numbers only — used in task IDs like AMOT-XXX-01.</span></div>
+    <div class="field"><label>New SBU code (e.g. AMOT)</label><input name="code" required pattern="[A-Za-z0-9._-]+" title="Letters, numbers, dot, underscore and hyphen only" /><span class="helper">Short code — letters, numbers, . _ and - allowed. Used in task IDs like AMOT-XXX-01.</span></div>
     <div class="field grow"><label>Company name</label><input name="company_name" /><span class="helper">Full name of the business unit.</span></div>
     <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Add SBU</button></div>
   </form>
@@ -97,7 +97,7 @@
       </select>
       <span class="helper">Which SBU owns this project.</span>
     </div>
-    <div class="field"><label>New project code (e.g. SOC)</label><input name="code" required pattern="[A-Za-z0-9]+" title="Letters and numbers only" /><span class="helper">Short code — used in task IDs like AAIL-SOC-01.</span></div>
+    <div class="field"><label>New project code (e.g. SOC)</label><input name="code" required pattern="[A-Za-z0-9._-]+" title="Letters, numbers, dot, underscore and hyphen only" /><span class="helper">Short code — letters, numbers, . _ and - allowed. Used in task IDs like AAIL-SOC-01.</span></div>
     <div class="field grow"><label>Name</label><input name="name" /><span class="helper">Readable name shown in dropdowns, e.g. “Social media”.</span></div>
     <div class="field"><label>&nbsp;</label><button type="submit" class="primary">Add project</button></div>
   </form>
